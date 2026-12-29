@@ -1,0 +1,24 @@
+# One GGRS endpoint for one browser. Its own workspace, so the root Cargo.lock stays untouched.
+[workspace]
+
+[package]
+name = "ggrs-wasm"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ggrs = { version = "=0.10.2", features = ["wasm-bindgen"] }
+bincode = "1.3"
+sha2 = "0.10"
+# Must equal the installed wasm-bindgen command line tool.
+wasm-bindgen = "=0.2.127"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

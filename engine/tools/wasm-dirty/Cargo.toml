@@ -1,0 +1,12 @@
+[package]
+name = "wasm-dirty"
+version = "0.1.0"
+edition = "2024"
+publish = false
+license.workspace = true
+description = "Post-link pass: make every store in ff_sim.wasm mark its 4 KiB page in a dirty map"
+
+[dependencies]
+walrus = "0.26"
+anyhow = "1"
+rustc-demangle = "0.1"

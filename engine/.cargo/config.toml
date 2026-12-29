@@ -1,0 +1,11 @@
+# Started from Ruffle's "extensions" web flavour flags (web/packages/core/tools/build_wasm.ts).
+# Both peers in a netplay session must run the exact same .wasm, so these are pinned here.
+[target.wasm32-unknown-unknown]
+rustflags = [
+    "--cfg=web_sys_unstable_apis",
+    # Randomness comes from ff-sim's seeded generator in linear memory (`entropy.rs`), not from
+    # crypto.getRandomValues: a JS import would sit outside the snapshot (SNAPSHOT_RFC §4.12).
+    '--cfg=getrandom_backend="custom"',
+    "-Aunknown_lints",
+    "-C", "target-feature=+bulk-memory,+simd128,+nontrapping-fptoint,+sign-ext,+reference-types",
+]

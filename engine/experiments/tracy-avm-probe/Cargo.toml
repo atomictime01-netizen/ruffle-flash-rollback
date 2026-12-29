@@ -1,0 +1,10 @@
+[package]
+name = "tracy-client"
+version = "0.18.4"
+edition = "2021"
+description = "Diagnostic-only zero-vendor-edit AVM2 method profiler shim for Ruffle's existing tracy_avm hooks (TASK-011)"
+publish = false
+
+[lib]
+name = "tracy_client"
+path = "src/lib.rs"

@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Rally Lights</title>
+<style>
+body{margin:6vh auto;padding:0 4%;max-width:840px;background:#090e1d;color:#dae3ff;font:17px/1.5 system-ui}
+h1{font-size:clamp(32px,6vw,60px);letter-spacing:-.05em;margin:0}
+canvas{width:100%;image-rendering:pixelated;display:block;margin:1em 0;border:1px solid #39486c}
+header,footer{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+strong{color:#55ead1}b{color:#ff7294}em{color:#ffca60;font-style:normal}
+button{cursor:pointer;border:0;padding:.7em 1.2em;font:inherit;background:#55ead1;color:#10172e;border-radius:6px}
+</style>
+<header><h1>Rally Lights</h1><button disabled>Loading…</button></header>
+<canvas width="320" height="180" aria-label="Two-player paddle court"></canvas>
+<footer><strong>LEFT &nbsp; W / S</strong><span>First to seven</span><b>RIGHT &nbsp; ↑ / ↓</b></footer>
+<p>Send the puck through the <em>gold gate</em> for a two-point shot. Your opponent can cancel the bonus by returning it. The score resets after each win.</p>
+<output></output>
+<script type="module" src="./rally.mjs"></script>

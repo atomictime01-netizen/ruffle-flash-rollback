@@ -1,0 +1,105 @@
+"""Run locally, or use --test for the two-browser correction audit."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import sys, threading, json, webbrowser
+
+demo = Path(__file__).resolve().parent
+root = demo.parent
+contract = root/'experiments/ff-sim-contract'
+files = {'/worker.mjs':demo/'worker.mjs','/':demo/'index.html','/rally.mjs':demo/'rally.mjs',
+         '/soft.wasm':root/'target/soft.wasm','/marked.wasm':root/'target/marked.wasm','/Rally.swf':root/'target/Rally.swf',
+         '/sim-abi.mjs':root/'tools/sim-runner/sim-abi.mjs',
+         '/swap-kernel.build.mjs':contract/'browser-feasibility/swap-kernel-browser.mjs'}
+for name in ['ff-sim-adapter.mjs','wasm-swap-adapter.mjs','slab-pool.mjs']:
+    files['/'+name]=contract/name
+assets = {name:path.read_bytes() for name,path in files.items()}
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        key = self.path.split('?')[0]
+        if key not in assets or self.headers.get('Host')!=address:
+            return self.send_error(404)
+        self.send_response(200)
+        self.send_header('Content-Type',{'/':'text/html','/soft.wasm':'application/wasm','/marked.wasm':'application/wasm',
+            '/Rally.swf':'application/octet-stream'}.get(key,'text/javascript'))
+        self.send_header('Content-Length',str(len(assets[key])))
+        self.end_headers()
+        self.wfile.write(assets[key])
+    def log_message(self,*args): pass
+
+def interactive(browser,url):
+    page=browser.new_page()
+    errors=[]
+    page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto(url)
+    page.wait_for_function('window.ready || window.result')
+    if not page.evaluate('!!window.ready'): raise RuntimeError(page.evaluate('window.result'))
+    page.get_by_role('button',name='Play').click()
+    # Sample the visible paddles in the actual canvas, independent of the state audit.
+    page.evaluate("""() => {
+        const c=document.createElement('canvas');
+        c.width=320; c.height=180;
+        const g=c.getContext('2d',{willReadFrequently:true});
+        window.centers=()=>{
+            g.drawImage(document.querySelector('canvas'),0,0);
+            return [16,303].map(x=>{
+                const data=g.getImageData(x,0,1,180).data;
+                const y=[];
+                for(let i=0;i<180;i++) if (data[i*4+(x===16?1:0)]>200) y.push(i);
+                return y.length>=30 ? y[Math.floor(y.length/2)] : -1;
+            });
+        };
+    }""")
+    for left,right,condition in [('w','ArrowDown','a>0 && a<55 && b>125'),
+                                 ('s','ArrowUp','a>125 && b>0 && b<55')]:
+        page.keyboard.down(left)
+        page.keyboard.down(right)
+        page.wait_for_function('() => {const [a,b]=centers();return '+condition+'}',timeout=10000)
+        page.keyboard.up(left)
+        page.keyboard.up(right)
+    page.get_by_role('button',name='Pause').click()
+    page.get_by_role('button',name='Play').wait_for()
+    if errors: raise RuntimeError(errors)
+    print('Interactive controls passed',flush=True)
+    page.close()
+
+def audit(url,scene):
+    from playwright.sync_api import sync_playwright
+    reference=None
+    with sync_playwright() as p:
+        for engine in [p.chromium,p.firefox]:
+            browser=engine.launch()
+            for corrected in [False,True]:
+                page=browser.new_page()
+                errors=[]
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                if corrected: page.add_init_script('window.correct=true')
+                page.goto(url+('?test&scene' if scene else '?test'))
+                page.wait_for_function('window.result',timeout=120000)
+                result=page.evaluate('window.result')
+                if 'error' in result or errors: raise RuntimeError(result.get('error'),errors)
+                frames=result['frames']
+                if len(frames)!=120 or result['corrections']!=30*corrected:
+                    raise RuntimeError('Incomplete run')
+                if reference is None: reference=frames
+                for i,(a,b) in enumerate(zip(reference,frames)):
+                    if a!=b: raise RuntimeError(engine.name,i+1,a,b)
+                print('scene' if scene else 'pixels',engine.name,browser.version,'corrections',result['corrections'],'120 frames matched',flush=True)
+                page.close()
+            if not scene: interactive(browser,url)
+            browser.close()
+    (root/'target'/('rally-scenes.json' if scene else 'rally-frames.json')).write_text(json.dumps(reference))
+    return [r['trace'] for r in reference]
+
+with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
+    address='127.0.0.1:'+str(server.server_port)
+    url='http://'+address+'/'
+    if '--test' in sys.argv:
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        try:
+            if audit(url,False)!=audit(url,True): raise RuntimeError('Renderer state mismatch')
+        finally: server.shutdown()
+    else:
+        print(url,flush=True)
+        webbrowser.open(url)
+        server.serve_forever()

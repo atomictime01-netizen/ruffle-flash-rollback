@@ -1,0 +1,83 @@
+[package]
+name = "ff-sim"
+description = "Headless, deterministic-by-construction Ruffle simulation instance (Fightcade for Flash)"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+version.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Default features off: `host_clock` would link web-time (and js-sys) into the WASM module.
+ruffle_core = { path = "../../vendor/ruffle/core", default-features = false, features = [
+    "default_font",
+    "default_compatibility_rules",
+    # Wall-clock reads come from the sim clock, not the host (SNAPSHOT_RFC §4.12).
+    "sim_clock",
+] }
+ruffle_render = { path = "../../vendor/ruffle/render" }
+futures = { version = "0.3.32", default-features = false, features = ["std", "executor"] }
+url = "2.5.9"
+encoding_rs = "0.8"
+async-channel = "2.5.0"
+tracing = "0.1.43"
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "std"] }
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
+
+# Native-only screenshot tool (renders frames with wgpu so input scripts can be authored).
+ruffle_render_wgpu = { path = "../../vendor/ruffle/render/wgpu", optional = true }
+image = { version = "0.25.10", default-features = false, features = ["png"], optional = true }
+# TASK-009/010 (opt-in): direct dependency only to activate & inspect the features of our gc-arena copy.
+gc-arena = { version = "0.7.0", optional = true }
+# TASK-011 (diagnostic-only, opt-in): AVM2 method profiler shim via ruffle_core/tracy_avm (zero vendor edits).
+tracy-client = { version = "0.18.4", optional = true, default-features = false }
+
+[features]
+shot = ["dep:ruffle_render_wgpu", "dep:image"]
+# Diagnostics: live-heap counters in the WASM sim (`Sim.mem_stats`).
+heapstats = []
+# Diagnostics: a 4 MiB per-page "last writer" map for `wasm-dirty --writers` (SNAPSHOT_RFC §4.14).
+writer-map = []
+# Diagnostics: sampling heap profiler with call stacks in ff-shot (`--mem-report F`).
+memprof = ["shot"]
+# Diagnostics / TASK-008: deterministic frame-clocked AudioMixer backend (off by default; zero vendor edits).
+sim-audio = ["ruffle_core/audio", "ruffle_core/mp3", "ruffle_core/nellymoser"]
+# Diagnostics / TASK-009: opt-in reversible GC mark-state side table (off by default; zero vendor edits).
+gc-sidetable = ["dep:gc-arena", "gc-arena/sidetable"]
+# Diagnostics / TASK-011: opt-in WhiteWeak header flag on linked side table (off by default; zero vendor edits).
+gc-sidetable-weak-flag = ["gc-sidetable", "gc-arena/sidetable-weak-flag"]
+# Diagnostics / TASK-011: validation-only assertion checking header WhiteWeak flag vs side table on every Sweep upgrade.
+gc-weak-flag-assert = ["gc-sidetable-weak-flag", "gc-arena/weak-flag-assert"]
+# Diagnostics / TASK-010: opt-in, reversible: only the GC colors move out of the objects, to a sparse
+# bitmap (off by default; not together with `gc-sidetable`).
+gc-color-bitmap = ["dep:gc-arena", "gc-arena/color-bitmap"]
+# Diagnostics / TASK-010: counters of the running GC cycle, for any of the three collector layouts.
+gc-cycle-stats = ["dep:gc-arena", "gc-arena/cycle-stats"]
+# Diagnostics / TASK-011: WhiteWeak transition, header-page, and sweep-upgrade instrumentation.
+gc-weak-diag = ["dep:gc-arena", "gc-arena/weak-diag"]
+# Diagnostics / TASK-011: AVM2 method-level profiler via ruffle_core/tracy_avm (zero vendor edits).
+avm2-profile = ["ruffle_core/tracy_avm", "dep:tracy-client"]
+# Breakthrough 3 / TASK-012B (opt-in): rasterize presented frames in SoftRenderer to an RGBA framebuffer
+# for rollback-safe browser canvas presentation (OFF by default; zero vendor edits).
+soft-present = []
+gpu-scene = ["soft-present"]
+budget-dse = ["ruffle_core/experimental-budget-dse"]
+regex-cache = ["ruffle_core/experimental-regex-cache"]
+# TASK-018 (opt-in): `MovieClip::enter_frame` writes nothing to clips that have nothing to do.
+quiet-enter-frame = ["ruffle_core/experimental-quiet-enter-frame"]
+experimental-hot-paths = ["ruffle_core/experimental-hot-paths"]
+experimental-bitmap-copy = []
+
+[[bin]]
+name = "ff-shot"
+required-features = ["shot"]
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+dlmalloc = "0.2"
+# ruffle_core's `rand` needs an entropy backend on wasm32-unknown-unknown. ff-sim provides it
+# (`entropy.rs`, selected by `getrandom_backend="custom"` in .cargo/config.toml). Its only user
+# is AS3 `flash.crypto.generateRandomBytes`; Math.random is seeded via the locale backend.
+getrandom = "0.4"

@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = ["crates/ff-sim", "tools/wasm-dirty", "experiments/gc-arena-sidetable"]
+# Ruffle is its own workspace; we depend on its crates by path.
+exclude = ["vendor"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+version = "0.1.0"
+
+# Mirrors Ruffle's own profiles so ruffle_core is compiled the same way.
+[profile.release.build-override]
+opt-level = 0
+
+[profile.dev]
+panic = "unwind"
+
+[profile.release]
+panic = "abort"
+
+# Ruffle's shipping profile: release + fat LTO + one codegen unit. Use for benchmarks and builds
+# that are handed out; `release` stays the fast-iteration profile.
+[profile.dist]
+inherits = "release"
+lto = true
+codegen-units = 1
+
+# TASK-009 (reversible): local gc-arena 0.7.0 fork with opt-in `sidetable` feature (OFF by default).
+# Remove this [patch.crates-io] block or omit `--features gc-sidetable` to return to stock gc-arena 0.7.0.
+[patch.crates-io]
+gc-arena = { path = "experiments/gc-arena-sidetable" }
+# TASK-011 (diagnostic-only, opt-in via `--features avm2-profile`, zero vendor/ruffle edits):
+tracy-client = { path = "experiments/tracy-avm-probe" }
