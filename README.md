@@ -9,6 +9,14 @@ Ruffle Flash Rollback adds deterministic frame stepping, fast incremental WebAss
 
 > **Independent and unofficial project.** Ruffle Flash Rollback is not affiliated with, endorsed by, or connected to Ruffle LLC, the Ruffle project, Adobe, McLeodGaming, or any third-party game developer. **No third-party game files or proprietary assets are included.**
 
+## Rally Lights
+
+[![Rally Lights two-player gameplay](assets/rally-lights-demo.gif)][clip]
+
+[Watch the original MP4 (720p, 12.8 seconds)][clip] | [Run the demo locally](engine/README.md)
+
+[clip]: https://raw.githubusercontent.com/atomictime01-netizen/ruffle-flash-rollback/main/assets/rally-lights-demo.mp4
+
 ## Features
 
 - **Deterministic Flash VM** — Pinned Ruffle patches plus a frame-stepped WebAssembly simulation (`ff-sim`) with deterministic time, RNG, and frame execution.
