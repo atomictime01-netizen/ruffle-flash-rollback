@@ -3,6 +3,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sys, threading, json, webbrowser
 
+if sys.argv[1:] not in ([], ['--test'], ['--net'], ['--test-net'], ['--test-net-full']):
+    sys.exit('Usage: python engine/demo/run.py [--test | --net | --test-net | --test-net-full]')
+
 demo = Path(__file__).resolve().parent
 root = demo.parent
 contract = root/'experiments/ff-sim-contract'
@@ -12,7 +15,8 @@ files = {'/worker.mjs':demo/'worker.mjs','/':demo/'index.html','/rally.mjs':demo
          '/swap-kernel.build.mjs':contract/'browser-feasibility/swap-kernel-browser.mjs'}
 for name in ['ff-sim-adapter.mjs','wasm-swap-adapter.mjs','slab-pool.mjs']:
     files['/'+name]=contract/name
-network = '--net' in sys.argv or '--test-net' in sys.argv
+full = '--test-net-full' in sys.argv
+network = full or '--net' in sys.argv or '--test-net' in sys.argv
 if network:
     lab = root.parent/'experiments/webrtc-browser-netplay'
     ggrs = root.parent/'target/task017/ggrs-web'
@@ -116,11 +120,11 @@ def audit(url,scene):
 with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
     address='127.0.0.1:'+str(server.server_port)
     url='http://'+address+'/'
-    if '--test-net' in sys.argv:
+    if full or '--test-net' in sys.argv:
         from net_test import audit_network
         threading.Thread(target=server.serve_forever,daemon=True).start()
         try:
-            audit_network(url)
+            audit_network(url, full)
         finally:
             server.shutdown()
     elif '--test' in sys.argv:

@@ -19,7 +19,7 @@ Ruffle Flash Rollback adds deterministic frame stepping, fast incremental WebAss
 
 ### Play Rally Lights over WebRTC
 
-After the setup below, run `python check.py` and `python engine/build_engine.py` on both computers using the same revision. Then run `python engine/demo/run.py --net` on each. Each page stays on its own loopback server.
+After the [toolchain setup](#quick-start) including wasm-bindgen, run `python check.py --build-only` and `python engine/build_engine.py` on both computers using the same revision. Then run `python engine/demo/run.py --net` on each. Each page stays on its own loopback server.
 
 1. On a trusted LAN, choose **Host** and send the offer privately to your opponent.
 2. They paste it into their page, choose **Join**, and send the answer back.
@@ -28,6 +28,8 @@ After the setup below, run `python check.py` and `python engine/build_engine.py`
 Connection codes include network details. Exchange them only with a trusted peer. There is no relay, public matchmaking or automatic NAT traversal. If direct connectivity fails, reload both pages before retrying. One match runs for 3,600 input frames at 30 Hz with one frame of input delay. The demo uses software rendering and is silent.
 
 Run `python engine/demo/run.py --test-net` to compare Chromium and Firefox against a clean Flash simulation, inject jitter and stalls, and exercise the lobby, keyboard and disconnect paths.
+
+For two full matches run `python engine/demo/run.py --test-net-full`. Allow at least four minutes. See [the contributor walkthrough](FIRST_RUN.md#3-test-rally-lights-over-webrtc) for pass criteria.
 
 ## Features
 

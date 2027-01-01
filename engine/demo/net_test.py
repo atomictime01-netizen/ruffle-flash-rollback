@@ -2,10 +2,10 @@
 from playwright.sync_api import sync_playwright
 
 
-def audit_network(url):
+def audit_network(url, full=False):
     with sync_playwright() as p:
         browsers = [p.chromium.launch(), p.firefox.launch()]
-        base = dict(game='rally', inputs=180, inputDelay=1, draw=True, deadlineMs=30000)
+        base = dict(game='rally', inputs=3600 if full else 180, inputDelay=1, draw=True, deadlineMs=180000 if full else 30000)
         errors = []
 
         def new(browser):
@@ -16,7 +16,7 @@ def audit_network(url):
             return page
 
         def result(page, expected):
-            page.wait_for_function('!!peer.result()', timeout=45000)
+            page.wait_for_function('!!peer.result()', timeout=base["deadlineMs"] + 65000)
             data = page.evaluate('peer.result()')
             if data['status'] != expected or data['pageErrors']:
                 raise RuntimeError(str(data)[:1300])
@@ -25,6 +25,10 @@ def audit_network(url):
         solo = new(browsers[0])
         solo.evaluate('c => peer.start(c)', dict(base, reference=True))
         reference = result(solo, 'reference')
+        expected = base['inputs'] + base['inputDelay'] + 1
+        if len(reference['final']['checksums']) != expected:
+            raise RuntimeError('Truncated reference')
+        print('Reference ready', expected, flush=True)
         solo.close()
         for stress in (False, True):
             a, b = pages = [new(browser) for browser in browsers]
@@ -35,7 +39,8 @@ def audit_network(url):
                 options = dict(base, player=player, paced=True)
                 if stress:
                     options.update(delay=dict(delayMs=48, jitterMs=24, seed=3+player),
-                                   test=dict(stall=dict(frame=70+player*30, ms=140)))
+                                   test=dict(stall=[dict(frame=i+player*30, ms=140)
+                                                    for i in ([470, 1600, 2700] if full else [70])]))
                 page.evaluate('c => peer.start(c)', options)
             for page in pages:
                 data = result(page, 'complete')
@@ -51,6 +56,11 @@ def audit_network(url):
                 corrections = data['rollbacks']['correctedFrames']
                 if stress and not corrections:
                     raise RuntimeError('No corrected predictions')
+                if data['shown']['notNewer']:
+                    raise RuntimeError('Repeated or out-of-order presentation')
+                print('chromium' if page is a else 'firefox', round(data['playedMs']), 'ms',
+                      data['shown']['frames'], 'pictures', data['rollbacks']['count'], 'rollbacks',
+                      'max depth', max(data['rollbacks']['depths'], default=0), flush=True)
                 print('stress' if stress else 'clean', len(data['final']['checksums']),
                       'checksums matched, corrected frames', corrections, flush=True)
             for page in pages:

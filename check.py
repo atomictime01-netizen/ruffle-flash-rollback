@@ -6,6 +6,9 @@ import subprocess
 import sys
 import tomllib
 
+if sys.argv[1:] not in ([], ['--build-only']):
+    sys.exit('Usage: python check.py [--build-only]')
+
 root = Path(__file__).resolve().parent
 lab = root / 'experiments/webrtc-browser-netplay'
 out = root / 'target/task017'
@@ -34,6 +37,9 @@ run('wasm-bindgen', '--target', 'web', '--no-typescript', '--out-dir', out / 'gg
 data=(out/'ggrs-web/ggrs_wasm_bg.wasm').read_bytes()
 if any(str(p).encode() in data for p in (root,cargo,Path.home())):
     sys.exit('Local build path found in GGRS WASM')
+if '--build-only' in sys.argv:
+    print('GGRS and snapshot kernel built. Fixture tests skipped.')
+    sys.exit(0)
 run('node','--test', *sorted(lab.glob('*.test.mjs')))
 run(sys.executable, lab / 'fixture.py')
 run('node', lab / 'synthetic-stress.mjs')
