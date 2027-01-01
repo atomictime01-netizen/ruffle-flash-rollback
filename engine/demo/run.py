@@ -12,7 +12,29 @@ files = {'/worker.mjs':demo/'worker.mjs','/':demo/'index.html','/rally.mjs':demo
          '/swap-kernel.build.mjs':contract/'browser-feasibility/swap-kernel-browser.mjs'}
 for name in ['ff-sim-adapter.mjs','wasm-swap-adapter.mjs','slab-pool.mjs']:
     files['/'+name]=contract/name
+network = '--net' in sys.argv or '--test-net' in sys.argv
+if network:
+    lab = root.parent/'experiments/webrtc-browser-netplay'
+    ggrs = root.parent/'target/task017/ggrs-web'
+    files['/'] = demo/'net.html'
+    for name in ['lobby', 'rally-game']:
+        files['/'+name+'.mjs'] = demo/(name+'.mjs')
+    for name in ('page peer-worker keyboard versus metrics netplay delay-line trace-endpoint '
+                 'guarded-pacing proactive-pacing stopwatch').split():
+        files['/'+name+'.mjs'] = lab/(name+'.mjs')
+    for name in ['ggrs_wasm.js', 'ggrs_wasm_bg.wasm']:
+        files['/ggrs/'+name] = ggrs/name
+if network and not all(path.is_file() for path in files.values()):
+    sys.exit('Missing demo assets. Run python check.py and python engine/build_engine.py first.')
 assets = {name:path.read_bytes() for name,path in files.items()}
+
+if network:
+    import hashlib
+    digest = hashlib.sha256()
+    for name, data in sorted(assets.items()):
+        if name.endswith(('.mjs', '.js')):
+            digest.update(name.encode() + hashlib.sha256(data).digest())
+    assets['/host.json'] = json.dumps({'scripts': digest.hexdigest()}).encode()
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -20,7 +42,7 @@ class Handler(BaseHTTPRequestHandler):
         if key not in assets or self.headers.get('Host')!=address:
             return self.send_error(404)
         self.send_response(200)
-        self.send_header('Content-Type',{'/':'text/html','/soft.wasm':'application/wasm','/marked.wasm':'application/wasm',
+        self.send_header('Content-Type',{'/':'text/html; charset=utf-8','/host.json':'application/json','/ggrs/ggrs_wasm_bg.wasm':'application/wasm','/soft.wasm':'application/wasm','/marked.wasm':'application/wasm',
             '/Rally.swf':'application/octet-stream'}.get(key,'text/javascript'))
         self.send_header('Content-Length',str(len(assets[key])))
         self.end_headers()
@@ -94,7 +116,14 @@ def audit(url,scene):
 with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
     address='127.0.0.1:'+str(server.server_port)
     url='http://'+address+'/'
-    if '--test' in sys.argv:
+    if '--test-net' in sys.argv:
+        from net_test import audit_network
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        try:
+            audit_network(url)
+        finally:
+            server.shutdown()
+    elif '--test' in sys.argv:
         threading.Thread(target=server.serve_forever,daemon=True).start()
         try:
             if audit(url,False)!=audit(url,True): raise RuntimeError('Renderer state mismatch')

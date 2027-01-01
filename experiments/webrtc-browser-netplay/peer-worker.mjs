@@ -75,6 +75,10 @@ function memoryHash(game) {
 }
 
 async function loadGame({ game: name, scenario = 'split', test }) {
+    if (name === 'rally') {
+        const { loadRally } = await import('./rally-game.mjs');
+        return loadRally(sha256);
+    }
     if (name === 'fixture') {
         const { FixtureGame, fixtureInputs } = await import('./fixture-game.mjs');
         return { identity: { guest: 'fixture-1' }, inputs: fixtureInputs, boot: async () => new FixtureGame() };
@@ -101,7 +105,11 @@ function verdict(game, sums, pcmSha, applied, packScene) {
     };
 }
 
-const scenePacker = async (config, game = null) => config.draw && (await import('/scene-cache.mjs')).sceneCache(undefined, { guestMemory: game?.ex?.memory });
+async function scenePacker(config, game = null) {
+    if (!config.draw) return null;
+    if (config.game === 'rally') return rgba => rgba;
+    return (await import('/scene-cache.mjs')).sceneCache(undefined, { guestMemory: game?.ex?.memory });
+}
 
 /**
  * The same inputs on the same frames, with no network, no prediction and no rollback: those of the
@@ -230,6 +238,7 @@ async function play(config, loaded, ggrsSha256) {
         if (net.frame === junkAt) sendPacket(GAME, new Uint8Array([255, 255, 255]));
 
         const outcome = net.tick(now);
+        drawing.maxDepth = Math.max(drawing.maxDepth ?? 0, net.depth ?? 0);
         if (line.stalled && injectedFrame !== null && outcome === 'stalled') {
             forcedWaits.push({ injectedFrame, frame: net.frame, confirmed: endpoint.confirmed_frame() });
             injectedFrame = null;
@@ -244,7 +253,7 @@ async function play(config, loaded, ggrsSha256) {
                 const picture = game.picture((commands) => packScene(commands, drawing.reset));
                 drawing.reset = false;
                 drawing.busy = true;
-                post({ type: 'frame', frame: net.frame, ...picture }, [picture.rgbaBuffer]);
+                post({ type: 'frame', frame: net.frame, depth: drawing.maxDepth, ...picture }, [picture.rgbaBuffer]);
             }
         }
         const parts = game.watch.take();
@@ -316,6 +325,9 @@ async function play(config, loaded, ggrsSha256) {
         sendControl({ type: 'final', digest });
         const theirs = await expectControl('final', 60000).catch((error) => ({ error: String(error) }));
         result.differencesToPeer = theirs.digest ? differences(digest, theirs.digest) : [{ field: 'final', error: theirs.error }];
+        if (config.game === 'rally' && result.differencesToPeer.length) {
+            result.status = theirs.digest ? 'desync' : 'unverified';
+        }
     }
     return result;
 }

@@ -81,6 +81,7 @@ async function showFrame(message) {
     try {
         await draw({ ...message, id: ++frameId });
         shown.frames++;
+        shown.depth = Math.max(shown.depth ?? 0, message.depth ?? 0);
         shown.lastFrame = message.frame;
         if (message.frame >= capture[0]) {
             capture.shift();
@@ -181,7 +182,12 @@ window.peer = {
     isOpen: () => channel?.readyState === 'open',
     async start(options, controls) {
         config = options;
-        if (config.draw) {
+        if (config.draw && config.game === 'rally') {
+            const ctx = canvas.getContext('2d');
+            draw = async ({ rgbaBuffer }) => {
+                ctx.putImageData(new ImageData(new Uint8ClampedArray(rgbaBuffer), 320, 180), 0, 0);
+            };
+        } else if (config.draw) {
             draw = (await import('/scene.mjs')).scenePresenter(canvas, false);
             capture = config.capture ?? [];
             if (!config.reference) {
@@ -209,6 +215,7 @@ window.peer = {
         }
         draw = null;
     },
+    progress: () => ({ frames: shown.frames, ping: link.roundTripMs.at(-1) ?? 0, depth: shown.depth ?? 0 }),
     phase: () => phase,
     heard: () => sound.lastFrame, // the last confirmed frame: more than 0 once both sides really play
     result: () => result,

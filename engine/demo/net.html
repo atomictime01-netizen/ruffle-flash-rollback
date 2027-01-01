@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rally Lights · Peer match</title>
+<style>
+body{background:#0a1022;color:#edf3ff;font:16px/1.5 system-ui;margin:4vh auto;padding:0 16px;max-width:900px}
+h1{margin:0;color:#55ead1}canvas{width:100%;background:#10172e;image-rendering:pixelated}
+button,textarea{border:0;border-radius:6px;padding:10px;font:inherit}
+button{background:#55ead1;color:#10172e;font-weight:bold;cursor:pointer}
+textarea{display:block;width:100%;box-sizing:border-box;background:#202e50;color:white;margin:12px 0}
+#status{color:#ffca60}output{float:right}a{color:#55ead1}
+</style>
+<h1>Rally Lights</h1>
+<p>Two minutes · W / S or ↑ / ↓ · Send the puck through the gold gate for double points.</p>
+<section>
+<p>Trusted LAN only. Both players run this page locally. Exchange codes privately. They contain connection details.</p>
+<p id="help">Host a match, or paste the host’s offer below and choose Join.</p>
+<button id="host">Host</button>
+<textarea aria-label="Connection code" placeholder="Paste connection code here" spellcheck="false" maxlength="65536"></textarea>
+<button id="join">Join</button>
+<button id="copy" hidden>Copy code</button>
+<button id="accept" hidden>Connect</button>
+</section>
+<p><output></output><span id="status">Waiting for players</span></p>
+<canvas id="stage" width="320" height="180"></canvas>
+<p><a href="/">Leave / new match</a></p>
+<script type="module" src="./lobby.mjs"></script>
+</html>

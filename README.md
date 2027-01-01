@@ -17,6 +17,18 @@ Ruffle Flash Rollback adds deterministic frame stepping, fast incremental WebAss
 
 [clip]: https://raw.githubusercontent.com/atomictime01-netizen/ruffle-flash-rollback/main/assets/rally-lights-demo.mp4
 
+### Play Rally Lights over WebRTC
+
+After the setup below, run `python check.py` and `python engine/build_engine.py` on both computers using the same revision. Then run `python engine/demo/run.py --net` on each. Each page stays on its own loopback server.
+
+1. On a trusted LAN, choose **Host** and send the offer privately to your opponent.
+2. They paste it into their page, choose **Join**, and send the answer back.
+3. Replace the offer with the answer and choose **Connect**. Keep both pages active. Use W/S or the up/down arrows to control your paddle. The host plays left.
+
+Connection codes include network details. Exchange them only with a trusted peer. There is no relay, public matchmaking or automatic NAT traversal. If direct connectivity fails, reload both pages before retrying. One match runs for 3,600 input frames at 30 Hz with one frame of input delay. The demo uses software rendering and is silent.
+
+Run `python engine/demo/run.py --test-net` to compare Chromium and Firefox against a clean Flash simulation, inject jitter and stalls, and exercise the lobby, keyboard and disconnect paths.
+
 ## Features
 
 - **Deterministic Flash VM** — Pinned Ruffle patches plus a frame-stepped WebAssembly simulation (`ff-sim`) with deterministic time, RNG, and frame execution.
@@ -35,9 +47,9 @@ Ruffle Flash Rollback adds deterministic frame stepping, fast incremental WebAss
 - [x] **Cross-browser WebRTC + GGRS netplay** — Automated Chromium-vs-Firefox rollback, jitter, 900 ms stall recovery, and desync detection (26 Node tests, 27 browser scenarios, 144 virtual pacing matches).
 - [x] **Game-free Flash demo (`Rally Lights`)** — Source-built AS3 game verifying 120/120 deterministic frames and 30 four-frame rollback corrections across software and GPU renderers on both browsers.
 - [x] **Internal complex-game validation** — Actively testing and optimizing Ruffle rollback netcode against demanding ActionScript 3 titles such as Super Smash Flash 2 (SSF2) internally with encouraging progress (kept strictly separate from this public engine repository).
+- [x] **Rally Lights over WebRTC** - Direct peer sessions with Flash snapshots and a cross-browser rollback audit.
 
 ### Next Up (Gameplan)
-- [ ] **Connect Flash engine directly over WebRTC** — Wire `Rally Lights` (and generic local SWF loading) directly into the peer-to-peer WebRTC session in this repository.
 - [ ] **Generic game-profile SDK** — Separate game-specific input bindings, boot/menu hooks, and display profiles from the core VM so any compatible AS3 Flash game can plug in cleanly.
 - [ ] **Internet rollback & transport hardening** — Add generic signaling/STUN/TURN interfaces, controlled 30–150 ms latency trials, and real cross-network testing.
 - [ ] **Player & developer ergonomics** — Configurable keyboard/controller bindings, rematch flow, connection quality indicators, and direct-connect local-file reference client.
@@ -46,7 +58,7 @@ Ruffle Flash Rollback adds deterministic frame stepping, fast incremental WebAss
 ## Current Scope & Limitations
 
 - **Maturity:** Experimental developer preview. APIs, wire formats, and build scripts may change.
-- **Two separate verification paths today:** `python check.py` tests WebRTC + GGRS rollback using a deterministic JavaScript fixture; `engine/demo/run.py` builds and tests the real Flash (AS3) rollback VM locally with **Rally Lights**. Connecting the Flash demo directly over WebRTC is the next milestone.
+- **Network demo scope:** Only Rally Lights is wired into the Flash network demo. Generic local SWF loading and physical LAN validation remain open.
 - **Engine vs. platform boundary:** This repository focuses on the reusable open-source rollback engine and eventual direct-connect local-file client. Any hosted consumer platform (accounts, matchmaking, rankings, tournaments, hosted relays/TURN) remains separate; the engine will expose generic interfaces so third parties can run their own services.
 - **No third-party game files:** Only original MIT-licensed demo code is included.
 
