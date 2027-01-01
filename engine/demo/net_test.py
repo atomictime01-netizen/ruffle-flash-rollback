@@ -1,4 +1,7 @@
 """Compare real WebRTC peers to a fresh no-prediction VM."""
+import json
+from pathlib import Path
+
 from playwright.sync_api import sync_playwright
 
 
@@ -7,6 +10,7 @@ def audit_network(url, full=False):
         browsers = [p.chromium.launch(), p.firefox.launch()]
         base = dict(game='rally', inputs=3600 if full else 180, inputDelay=1, draw=True, deadlineMs=180000 if full else 30000)
         errors = []
+        summary = []
 
         def new(browser):
             page = browser.new_page()
@@ -17,7 +21,18 @@ def audit_network(url, full=False):
 
         def result(page, expected):
             page.wait_for_function('!!peer.result()', timeout=base["deadlineMs"] + 65000)
-            data = page.evaluate('peer.result()')
+            # Avoid serializing every tick, packet and address through the automation API.
+            data = json.loads(page.evaluate('''() => {
+                const r = peer.result();
+                return JSON.stringify({
+                    status: r.status, error: r.error, mismatches: r.mismatches, pageErrors: r.pageErrors,
+                    differencesToPeer: r.differencesToPeer, baseMemorySha256: r.baseMemorySha256,
+                    final: r.final, finalPicture: r.finalPicture, playedMs: r.playedMs,
+                    driftMs: r.timing?.driftMs, frames: r.shown.frames, lastShown: r.shown.lastFrame, repeated: r.shown.notNewer,
+                    corrections: r.rollbacks?.correctedFrames, rollbacks: r.rollbacks?.count,
+                    maxDepth: Math.max(0, ...(r.rollbacks?.depths ?? []))
+                });
+            }'''))
             if data['status'] != expected or data['pageErrors']:
                 raise RuntimeError(str(data)[:1300])
             return data
@@ -51,18 +66,21 @@ def audit_network(url, full=False):
                 for field, value in reference['final'].items():
                     if data['final'][field] != value:
                         raise RuntimeError('Reference mismatch: ' + field)
-                if not data['shown']['frames'] or not data['finalPicture']:
+                if not data['frames'] or not data['finalPicture']:
                     raise RuntimeError('No visible frames')
-                corrections = data['rollbacks']['correctedFrames']
+                corrections = data['corrections']
                 if stress and not corrections:
                     raise RuntimeError('No corrected predictions')
-                if data['shown']['notNewer']:
+                if data['lastShown'] > reference['final']['frame']:
+                    raise RuntimeError('Displayed a frame past the end of the match')
+                if data['repeated']:
                     raise RuntimeError('Repeated or out-of-order presentation')
-                print('chromium' if page is a else 'firefox', round(data['playedMs']), 'ms',
-                      data['shown']['frames'], 'pictures', data['rollbacks']['count'], 'rollbacks',
-                      'max depth', max(data['rollbacks']['depths'], default=0), flush=True)
-                print('stress' if stress else 'clean', len(data['final']['checksums']),
-                      'checksums matched, corrected frames', corrections, flush=True)
+                record = {key: data[key] for key in
+                          ('playedMs', 'driftMs', 'frames', 'rollbacks', 'maxDepth', 'corrections')}
+                record.update(browser='chromium' if page is a else 'firefox',
+                              scenario='stress' if stress else 'clean', matchedChecksums=expected)
+                summary.append(record)
+                print(json.dumps(record), flush=True)
             for page in pages:
                 page.close()
         # Exercise manual signaling and both real keyboards through the public UI.
@@ -95,3 +113,9 @@ def audit_network(url, full=False):
             raise RuntimeError(errors)
         for browser in browsers:
             browser.close()
+
+    # Write only after both scenarios and the interactive checks passed.
+    output = Path(__file__).resolve().parents[1] / 'target'
+    report = output / ('rally-net-full.json' if full else 'rally-net.json')
+    report.write_text(json.dumps(summary, indent=2) + '\n', encoding='utf-8')
+    print('Passed. Summary:', report.name)

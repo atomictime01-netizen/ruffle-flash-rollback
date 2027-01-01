@@ -21,6 +21,8 @@ From the project root, run `python engine/demo/run.py --test-net`. Both browser 
 
 Each run compares both peers with a separate Flash VM, first under normal conditions and then with 48 ms of incoming delay, up to 24 ms of jitter and 140 ms stalls. The checksums include the initial state and one frame of input delay. Both peers must correct predictions under stress. The last test operates Host and Join, checks both paddles on both canvases and closes the guest to test disconnect handling. Frame counts and timings vary with system load.
 
+Successful runs write `engine/target/rally-net.json` or `engine/target/rally-net-full.json`. These are the last passing results. Check the exit code before using them. The report omits connection codes and peer addresses. Drift measures how late the last simulated frame started relative to a 30 Hz clock anchored at the first frame. The picture count excludes the final verification image.
+
 For a manual two-computer trial, follow [Play Rally Lights over WebRTC](README.md#play-rally-lights-over-webrtc). Both players need matching scripts, GGRS, SWF and engine builds. If the handshake rejects a version mismatch, check toolchain versions and rebuild on both machines. Keep connection codes private.
 
 ## 4. Try a first change

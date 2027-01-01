@@ -245,7 +245,10 @@ async function play(config, loaded, ggrsSha256) {
         }
         counts[outcome] = (counts[outcome] ?? 0) + 1;
         if (outcome === 'advanced') givenAt.push(performance.timeOrigin + now);
-        if (outcome === 'advanced' && packScene) {
+        // GGRS advances beyond the match to confirm the last inputs. Never show
+        // those extra Rally frames before restoring the verified final picture.
+        const drainingRally = config.game === 'rally' && net.frame > net.lastFrame;
+        if (outcome === 'advanced' && packScene && !drainingRally) {
             deferred = paced && deferPicture(performance.now(), next, deferred);
             if (deferred) latePictures++;
             if (drawing.busy || deferred) drawing.skipped++;
