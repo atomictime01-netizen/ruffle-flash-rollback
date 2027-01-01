@@ -19,15 +19,29 @@ Ruffle Flash Rollback adds deterministic frame stepping, fast incremental WebAss
 
 ### Play Rally Lights over WebRTC
 
-After the [toolchain setup](#quick-start) including wasm-bindgen, run `python check.py --build-only` and `python engine/build_engine.py` on both computers using the same revision. Then run `python engine/demo/run.py --net` on each. Each page stays on its own loopback server.
+Build once on the host using the [quick start](#quick-start), including wasm-bindgen. Run `python check.py --build-only` and `python engine/build_engine.py` from the repository root.
 
-#### Automatic pairing
+| Where to play | Host command | How to join |
+| --- | --- | --- |
+| Two browsers on one computer | `python engine/demo/run.py --net` | Open the same local URL in both browsers. |
+| Two computers | `python engine/demo/run.py --share` | Install [cloudflared on the host](SIGNALING.md#temporary-two-computer-https-lab). The guest only needs a browser. |
 
-Open the same lobby in two browsers. Choose **Create room**, then share the invite privately. The guest opens it and chooses **Join room**. Alternatively enter the 13-character room code in that same lobby. Rooms allow one guest and expire after two minutes. Reload to create a new match.
+1. For a shared lobby, open the printed HTTPS address and enter the temporary password. For different networks, both players can enable Cloudflare STUN before pairing.
+2. Choose **Create room**. Send the invite privately and the password separately. The guest opens the link and selects **Join room** within two minutes. A 13-character code works in the same lobby too.
+3. Keep both tabs active. Use **W/S** or **Up/Down**. The host plays left. Send the puck through the gold gate for double points.
 
-The default server is local. A 127.0.0.1 invite works only on that computer. Two independent local launches have separate rooms. See [shared lobby and relay setup](SIGNALING.md) for trusted remote testing.
+The HTTPS tunnel handles the lobby. WebRTC carries player inputs. If direct connections fail, configure a [temporary TURN relay](SIGNALING.md#optional-session-turn-in-a-password-protected-lobby) before pairing. Bring your own relay and check its usage limits. The project operates no public matchmaking or relay service.
 
-For a temporary two-device link or a latency sweep see [the HTTPS lab](SIGNALING.md#temporary-two-computer-https-lab).
+#### Two-laptop playtest
+
+Two active matches between home Wi-Fi and mobile data used a TCP TURN relay on both ends. Each finished with **3,602 matching checksums**. Host measurements from the same setup follow.
+
+| Match | Median round trip | 95th percentile | Rollbacks | Deepest rollback |
+| --- | ---: | ---: | ---: | ---: |
+| 5 | 91.9 ms | 172.2 ms | 85 | 5 frames |
+| 7 | 83.4 ms | 133.6 ms | 53 | 3 frames |
+
+These are individual Chromium playtests. Network conditions and player inputs varied. Match 6 had an inactive guest and is excluded. The experimental TCP tunnel remains unverified in Firefox. See [connection options and tests](SIGNALING.md).
 
 #### Manual fallback
 
@@ -70,7 +84,7 @@ For two full matches run `python engine/demo/run.py --test-net-full`. Allow at l
 ## Current Scope & Limitations
 
 - **Maturity:** Experimental developer preview. APIs, wire formats, and build scripts may change.
-- **Network demo scope:** Only Rally Lights is wired into the Flash network demo. Generic local SWF loading and physical LAN validation remain open.
+- **Network demo scope:** Only Rally Lights is wired into the Flash network demo. Generic local SWF loading remains open.
 - **Engine vs. platform boundary:** This repository focuses on the reusable open-source rollback engine and eventual direct-connect local-file client. Any hosted consumer platform (accounts, matchmaking, rankings, tournaments, hosted relays/TURN) remains separate; the engine will expose generic interfaces so third parties can run their own services.
 - **No third-party game files:** Only original MIT-licensed demo code is included.
 

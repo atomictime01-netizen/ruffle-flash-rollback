@@ -33,7 +33,7 @@ def audit_network(url, full=False, trials=None, password=None, chrome_guest=Fals
                     remoteType: r.route?.remote?.split(' ')[0],
                     status: r.status, error: r.error, mismatches: r.mismatches, pageErrors: r.pageErrors,
                     differencesToPeer: r.differencesToPeer, baseMemorySha256: r.baseMemorySha256,
-                    final: r.final, finalPicture: r.finalPicture, playedMs: r.playedMs,
+                    final: r.final, finalPicture: r.finalPicture, playedMs: r.playedMs, rtt: r.transport?.roundTripMs,
                     driftMs: r.timing?.driftMs, frames: r.shown.frames, lastShown: r.shown.lastFrame, repeated: r.shown.notNewer,
                     corrections: r.rollbacks?.correctedFrames, rollbacks: r.rollbacks?.count,
                     maxDepth: Math.max(0, ...(r.rollbacks?.depths ?? []))
@@ -120,7 +120,7 @@ def audit_network(url, full=False, trials=None, password=None, chrome_guest=Fals
                 if data['repeated']:
                     raise RuntimeError('Repeated or out-of-order presentation')
                 record = {key: data[key] for key in
-                          ('playedMs', 'driftMs', 'frames', 'rollbacks', 'maxDepth', 'corrections')}
+                          ('playedMs', 'rtt', 'driftMs', 'frames', 'rollbacks', 'maxDepth', 'corrections')}
                 record['candidates'] = page.evaluate('peer.candidateTypes()')
                 if (trial.get('stun') or trial.get('discover')) and 'srflx' not in record['candidates']:
                     raise RuntimeError('No server-reflexive ICE candidate. STUN discovery unconfirmed.')

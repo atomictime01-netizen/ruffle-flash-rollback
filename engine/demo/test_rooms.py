@@ -17,6 +17,15 @@ class SignalingTests(unittest.TestCase):
         self.assertEqual(actual, status)
         return body
 
+    def test_address_comparison_does_not_return_addresses(self):
+        for guest_source, expected in [('a', 'same'), ('b', 'different'), (None, None)]:
+            _, host = self.rooms.request(dict(op='offer', sdp='v=0 test'), 'a')
+            code = host['code']
+            guest = self.call('join', code=code)
+            self.rooms.request(dict(op='answer', code=code, token=guest['token'], sdp='v=0 answer'), guest_source)
+            body = self.call('poll', code=code, token=host['token'])
+            self.assertEqual(body, dict(sdp='v=0 answer', **({'egress': expected} if expected else {})))
+
     def test_first_guest_only(self):
         with ThreadPoolExecutor(4) as pool:
             replies = list(pool.map(self.rooms.request, [dict(op='join', code=self.code)] * 4))

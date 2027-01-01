@@ -15,6 +15,8 @@ The invite includes a random room code in its fragment. Treat it as a bearer sec
 
 After building, install [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) on the host only. Run `python engine/demo/run.py --share` from a private terminal. This explicitly starts a temporary third-party tunnel and serves only the demo and its signaling endpoint behind a session password. The login page is public. Cloudflare handles HTTPS and can see requests. Use only with trusted players. Do not record the terminal or post passwords, invite URLs or session descriptions.
 
+During pairing the host server briefly stores the forwarding service’s reported client address in memory for the pending room. The host can compare whether both addresses match. The comparison alone cannot identify a provider or prove independent networks.
+
 1. Open the printed HTTPS URL and enter the generated password. Choose the optional Cloudflare STUN checkbox on each device to test across networks. This sends network discovery traffic to Cloudflare.
 2. Create a room and send the guest the invite and password separately. They open it in Chromium or Firefox, enter the password, check STUN and click Join room within two minutes. No local build is needed on the guest.
 3. Keep both pages active. Play with W/S or the up/down arrows. Record the status and summary on each screen at the end. A successful connection can use host candidates even if STUN also discovered public addresses.
