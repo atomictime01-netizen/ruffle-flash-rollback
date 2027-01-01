@@ -8,7 +8,8 @@ import { audioGaps, connectionReport, spread } from './metrics.mjs';
 const PING = 2, PONG = 3; // answered here, so they measure the connection and not the game
 
 let pc = null;
-const ensurePc = () => (pc ??= new RTCPeerConnection({ iceServers: [] })); // no STUN or TURN: local candidates only
+let ice = { iceServers: [] };
+const ensurePc = () => (pc ??= new RTCPeerConnection(ice));
 const worker = new Worker('./peer-worker.mjs', { type: 'module' });
 const canvas = document.getElementById('stage');
 const status = document.getElementById('status');
@@ -60,7 +61,13 @@ function attach(c) {
 async function describe(description) {
     const conn = ensurePc();
     await conn.setLocalDescription(description);
-    while (conn.iceGatheringState !== 'complete') await new Promise((resolve) => conn.addEventListener('icegatheringstatechange', resolve, { once: true }));
+    const deadline = performance.now() + 30000;
+    while (conn.iceGatheringState !== 'complete') {
+        if (performance.now() > deadline) throw Error('ICE gathering timed out');
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (ice.iceTransportPolicy === 'relay' && !conn.localDescription.sdp.includes(' typ relay'))
+        throw Error('No relay candidate. Check TURN availability and credentials');
     return conn.localDescription.toJSON();
 }
 
@@ -81,6 +88,7 @@ async function showFrame(message) {
     try {
         await draw({ ...message, id: ++frameId });
         shown.frames++;
+        shown.depth = Math.max(shown.depth ?? 0, message.depth ?? 0);
         shown.lastFrame = message.frame;
         if (message.frame >= capture[0]) {
             capture.shift();
@@ -99,7 +107,9 @@ async function showFrame(message) {
 async function route() {
     if (!pc) return null;
     const stats = [...(await pc.getStats()).values()];
-    const pair = stats.find((s) => s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded');
+    const selected = stats.find(s => s.type === 'transport' && s.selectedCandidatePairId);
+    const pair = stats.find(s => selected ? s.id === selected.selectedCandidatePairId :
+        s.type === 'candidate-pair' && (s.nominated || s.selected) && s.state === 'succeeded');
     const end = (id) => { const c = stats.find((s) => s.id === id); return c && `${c.candidateType} ${c.protocol} ${c.address || 'hidden address'}`; };
     return pair ? { local: end(pair.localCandidateId), remote: end(pair.remoteCandidateId) } : null;
 }
@@ -166,6 +176,12 @@ for (const type of ['error', 'unhandledrejection']) addEventListener(type, (even
 worker.onerror = (event) => finish({ status: 'error', error: `Worker: ${event.message}` });
 
 window.peer = {
+    candidateTypes: () => [...new Set(Array.from(
+        (pc?.localDescription?.sdp ?? '').matchAll(/ typ (host|srflx|prflx|relay)\b/g), m => m[1]))],
+    configureIce(options) {
+        if (pc) throw Error('Connection already started');
+        ice = options;
+    },
     async offer() {
         const conn = ensurePc();
         attach(conn.createDataChannel('netplay', { ordered: true }));
@@ -181,7 +197,12 @@ window.peer = {
     isOpen: () => channel?.readyState === 'open',
     async start(options, controls) {
         config = options;
-        if (config.draw) {
+        if (config.draw && config.game === 'rally') {
+            const ctx = canvas.getContext('2d');
+            draw = async ({ rgbaBuffer }) => {
+                ctx.putImageData(new ImageData(new Uint8ClampedArray(rgbaBuffer), 320, 180), 0, 0);
+            };
+        } else if (config.draw) {
             draw = (await import('/scene.mjs')).scenePresenter(canvas, false);
             capture = config.capture ?? [];
             if (!config.reference) {
@@ -209,6 +230,7 @@ window.peer = {
         }
         draw = null;
     },
+    progress: () => ({ frames: shown.frames, ping: link.roundTripMs.at(-1) ?? 0, depth: shown.depth ?? 0 }),
     phase: () => phase,
     heard: () => sound.lastFrame, // the last confirmed frame: more than 0 once both sides really play
     result: () => result,

@@ -17,6 +17,44 @@ Ruffle Flash Rollback adds deterministic frame stepping, fast incremental WebAss
 
 [clip]: https://raw.githubusercontent.com/atomictime01-netizen/ruffle-flash-rollback/main/assets/rally-lights-demo.mp4
 
+### Play Rally Lights over WebRTC
+
+Build once on the host using the [quick start](#quick-start), including wasm-bindgen. Run `python check.py --build-only` and `python engine/build_engine.py` from the repository root.
+
+| Where to play | Host command | How to join |
+| --- | --- | --- |
+| Two browsers on one computer | `python engine/demo/run.py --net` | Open the same local URL in both browsers. |
+| Two computers | `python engine/demo/run.py --share` | Install [cloudflared on the host](SIGNALING.md#temporary-two-computer-https-lab). The guest only needs a browser. |
+
+1. For a shared lobby, open the printed HTTPS address and enter the temporary password. For different networks, both players can enable Cloudflare STUN before pairing.
+2. Choose **Create room**. Send the invite privately and the password separately. The guest opens the link and selects **Join room** within two minutes. A 13-character code works in the same lobby too.
+3. Keep both tabs active. Use **W/S** or **Up/Down**. The host plays left. Send the puck through the gold gate for double points.
+
+The HTTPS tunnel handles the lobby. WebRTC carries player inputs. If direct connections fail, configure a [temporary TURN relay](SIGNALING.md#optional-session-turn-in-a-password-protected-lobby) before pairing. Bring your own relay and check its usage limits. The project operates no public matchmaking or relay service.
+
+#### Two-laptop playtest
+
+Two active matches between home Wi-Fi and mobile data used a TCP TURN relay on both ends. Each finished with **3,602 matching checksums**. Host measurements from the same setup follow.
+
+| Match | Median round trip | 95th percentile | Rollbacks | Deepest rollback |
+| --- | ---: | ---: | ---: | ---: |
+| 5 | 91.9 ms | 172.2 ms | 85 | 5 frames |
+| 7 | 83.4 ms | 133.6 ms | 53 | 3 frames |
+
+These are individual Chromium playtests. Network conditions and player inputs varied. Match 6 had an inactive guest and is excluded. The experimental TCP tunnel remains unverified in Firefox. See [connection options and tests](SIGNALING.md).
+
+#### Manual fallback
+
+1. On a trusted LAN, expand **Manual connection** on each computer and choose **Host** and send the offer privately to your opponent.
+2. They paste it into their page, choose **Join**, and send the answer back.
+3. Replace the offer with the answer and choose **Connect**. Keep both pages active. Use W/S or the up/down arrows to control your paddle. The host plays left.
+
+Connection codes include network details. Exchange them only with a trusted peer. No public signaling or relay service is bundled. Optional STUN/TURN settings apply to both modes. If direct connectivity fails, reload both pages before retrying. One match runs for 3,600 input frames at 30 Hz with one frame of input delay. The demo uses software rendering and is silent.
+
+Run `python engine/demo/run.py --test-net` to compare Chromium and Firefox against a clean Flash simulation, inject jitter and stalls, and exercise the lobby, keyboard and disconnect paths.
+
+For two full matches run `python engine/demo/run.py --test-net-full`. Allow at least four minutes. See [the contributor walkthrough](FIRST_RUN.md#3-test-rally-lights-over-webrtc) for pass criteria.
+
 ## Features
 
 - **Deterministic Flash VM** — Pinned Ruffle patches plus a frame-stepped WebAssembly simulation (`ff-sim`) with deterministic time, RNG, and frame execution.
@@ -35,18 +73,18 @@ Ruffle Flash Rollback adds deterministic frame stepping, fast incremental WebAss
 - [x] **Cross-browser WebRTC + GGRS netplay** — Automated Chromium-vs-Firefox rollback, jitter, 900 ms stall recovery, and desync detection (26 Node tests, 27 browser scenarios, 144 virtual pacing matches).
 - [x] **Game-free Flash demo (`Rally Lights`)** — Source-built AS3 game verifying 120/120 deterministic frames and 30 four-frame rollback corrections across software and GPU renderers on both browsers.
 - [x] **Internal complex-game validation** — Actively testing and optimizing Ruffle rollback netcode against demanding ActionScript 3 titles such as Super Smash Flash 2 (SSF2) internally with encouraging progress (kept strictly separate from this public engine repository).
+- [x] **Rally Lights over WebRTC** - Direct peer sessions with Flash snapshots and a cross-browser rollback audit.
 
 ### Next Up (Gameplan)
-- [ ] **Connect Flash engine directly over WebRTC** — Wire `Rally Lights` (and generic local SWF loading) directly into the peer-to-peer WebRTC session in this repository.
 - [ ] **Generic game-profile SDK** — Separate game-specific input bindings, boot/menu hooks, and display profiles from the core VM so any compatible AS3 Flash game can plug in cleanly.
-- [ ] **Internet rollback & transport hardening** — Add generic signaling/STUN/TURN interfaces, controlled 30–150 ms latency trials, and real cross-network testing.
+- [ ] **Internet rollback & transport hardening** — Validate relay operation, controlled 30–150 ms latency trials and real cross-network play.
 - [ ] **Player & developer ergonomics** — Configurable keyboard/controller bindings, rematch flow, connection quality indicators, and direct-connect local-file reference client.
 - [ ] **Continued VM & GC performance** — Further reduce sustained mid-match simulation and GC overhead for heavy AS3 titles on lower-end hardware.
 
 ## Current Scope & Limitations
 
 - **Maturity:** Experimental developer preview. APIs, wire formats, and build scripts may change.
-- **Two separate verification paths today:** `python check.py` tests WebRTC + GGRS rollback using a deterministic JavaScript fixture; `engine/demo/run.py` builds and tests the real Flash (AS3) rollback VM locally with **Rally Lights**. Connecting the Flash demo directly over WebRTC is the next milestone.
+- **Network demo scope:** Only Rally Lights is wired into the Flash network demo. Generic local SWF loading remains open.
 - **Engine vs. platform boundary:** This repository focuses on the reusable open-source rollback engine and eventual direct-connect local-file client. Any hosted consumer platform (accounts, matchmaking, rankings, tournaments, hosted relays/TURN) remains separate; the engine will expose generic interfaces so third parties can run their own services.
 - **No third-party game files:** Only original MIT-licensed demo code is included.
 
