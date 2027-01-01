@@ -70,6 +70,15 @@ class Handler(BaseHTTPRequestHandler):
                 return gate.unlock(self)
             if not gate.authorized(self):
                 return self.send_error(403)
+            if self.path == '/session-ice':
+                body = json.dumps(session_ice).encode()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+
         if not network or self.path != '/room' or self.headers.get('Host') != address:
             return self.send_error(404)
         if self.headers.get('Origin') != origin or self.headers.get_content_type() != 'application/json':
@@ -81,7 +90,8 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length))
         except (ValueError, RecursionError):
             return self.send_error(400)
-        status, payload = rooms.request(data)
+        source = self.headers.get('CF-Connecting-IP') if gate else None
+        status, payload = rooms.request(data, source)
         body = json.dumps(payload).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
@@ -180,6 +190,16 @@ class LobbyServer(ThreadingHTTPServer):
 # An optional trusted HTTPS proxy can serve the one shared lobby.
 import os
 from urllib.parse import urlsplit
+session_ice = None
+policy = os.getenv('RALLY_SESSION_RELAY')
+if gate and policy:
+    if policy not in ('all', 'relay'):
+        sys.exit('RALLY_SESSION_RELAY must be all or relay')
+    session_ice = dict(urls=os.environ['RALLY_TURN'], username=os.environ['RALLY_TURN_USER'],
+                       credential=os.environ['RALLY_TURN_PASSWORD'], policy=policy)
+    if not session_ice['urls'].startswith(('turn:', 'turns:')):
+        sys.exit('Invalid session relay URL')
+    assets['/'] = assets['/'].replace(b'<section>', b'<section data-session-relay><p>Temporary match relay enabled. Use Chrome for this test.</p>')
 external = os.getenv('RALLY_ORIGIN') if '--net' in sys.argv else None
 if external:
     parsed = urlsplit(external)

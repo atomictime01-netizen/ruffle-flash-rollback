@@ -45,7 +45,7 @@ export function setupRooms(action, begin, play) {
     addEventListener('hashchange', readInvite);
     readInvite();
     action('create', async () => {
-        begin('automatic');
+        await begin('automatic');
         note('Gathering connection details…');
         const offer = await window.peer.offer();
         const host = await signal({ op: 'offer', sdp: offer.sdp });
@@ -76,7 +76,7 @@ export function setupRooms(action, begin, play) {
     action('enter', async () => {
         const code = room.value.trim().toUpperCase();
         if (!/^[A-Z2-7]{13}$/.test(code)) throw Error('Enter the 13-character room code');
-        begin('automatic');
+        await begin('automatic');
         note('Joining room…');
         const guest = await signal({ op: 'join', code });
         const answer = await window.peer.answer({ type: 'offer', sdp: guest.sdp });

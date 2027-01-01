@@ -23,8 +23,18 @@ function action(id, fn) {
     };
 }
 
-function begin(mode) {
-    peer.configureIce(iceOptions());
+async function begin(mode) {
+    const options = iceOptions();
+    if (el('[data-session-relay]') && !el('#turn').value.trim()) {
+        const response = await fetch('/session-ice', {
+            method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(10000),
+        });
+        if (!response.ok) throw Error('Session relay unavailable');
+        const { policy, ...server } = await response.json();
+        options.iceServers.push(server);
+        options.iceTransportPolicy = policy;
+    }
+    peer.configureIce(options);
     el('#credential').value = '';
     el('#settings').hidden = true;
     el('#manual').hidden = mode !== 'manual';
@@ -50,7 +60,7 @@ function describe(description) {
 }
 
 action('host', async () => {
-    begin('manual');
+    await begin('manual');
     el('#join').hidden = true;
     describe(await peer.offer());
     help.textContent = 'Send this offer to the guest. Replace it with their answer and choose Connect.';
@@ -58,7 +68,7 @@ action('host', async () => {
 });
 action('join', async () => {
     const offer = parse('offer');
-    begin('manual');
+    await begin('manual');
     el('#host').hidden = true;
     describe(await peer.answer(offer));
     help.textContent = 'Send this answer back to the host. Stay on this page.';

@@ -12,11 +12,11 @@ def measure(url, ice=False):
     if ice and os.getenv('RALLY_STUN'):
         trials.append(dict(name='stun', stun=os.environ['RALLY_STUN']))
     if ice and os.getenv('RALLY_TURN'):
-        trials.append(dict(name='relay', turn=os.environ['RALLY_TURN'],
+        trials.append(dict(name='relay', turn=os.environ['RALLY_TURN'], host_turn=os.getenv('RALLY_HOST_TURN'),
                            user=os.environ['RALLY_TURN_USER'], password=os.environ['RALLY_TURN_PASSWORD']))
     if not trials:
         raise RuntimeError('Set RALLY_STUN or RALLY_TURN for the ICE audit')
-    result = audit_network(url, trials=trials)
+    result = audit_network(url, trials=trials, chrome_guest=ice and os.getenv('RALLY_ICE_GUEST') == 'chromium')
     output = Path(__file__).resolve().parents[1] / ('target/rally-ice.json' if ice else 'target/rally-connectivity.json')
     output.write_text(json.dumps(result, indent=2), encoding='utf-8')
 
@@ -36,6 +36,7 @@ def verify_shared(url, password):
     else:
         raise RuntimeError('HTTPS lobby unreachable')
     for request in [Request(url + 'soft.wasm'),
+                    Request(url + 'session-ice', data=b'', headers={'Origin': url.rstrip('/')}),
                     Request(url + 'room', data=b'{}', headers={'Origin': url.rstrip('/')}),
                     Request(url + 'unlock', data=b'x' * 24, headers={'Origin': url.rstrip('/')})]:
         try:
@@ -46,6 +47,11 @@ def verify_shared(url, password):
             raise
         raise RuntimeError('Unauthenticated request accepted')
     print('HTTPS gate passed', flush=True)
-    result = audit_network(url, password=password, trials=[dict(name='https', discover=True)])
+    forced = os.getenv('RALLY_SESSION_RELAY') == 'relay'
+    trial = dict(name='https-relay' if forced else 'https', discover=not forced, require_relay=forced)
+    if forced and os.getenv('RALLY_HOST_TURN'):
+        trial['short_host'] = os.environ['RALLY_HOST_TURN']
+    result = audit_network(url, password=password, trials=[trial],
+                           chrome_guest=os.getenv('RALLY_ICE_GUEST') == 'chromium')
     output = Path(__file__).resolve().parents[1] / 'target/rally-https.json'
     output.write_text(json.dumps(result, indent=2), encoding='utf-8')

@@ -16,7 +16,7 @@ class Rooms:
             now = self.clock()
             self.active = {k: v for k, v in self.active.items() if v['until'] > now}
 
-    def request(self, data):
+    def request(self, data, source=None):
         if not isinstance(data, dict):
             return 400, {}
         with self.lock:
@@ -35,7 +35,7 @@ class Rooms:
                     if code not in self.active:
                         break
                 host = secrets.token_urlsafe(24)
-                self.active[code] = dict(host=host, offer=sdp, until=now + 120)
+                self.active[code] = dict(source=source, host=host, offer=sdp, until=now + 120)
                 return 200, dict(code=code, token=host)
 
             code = data.get('code')
@@ -51,6 +51,8 @@ class Rooms:
             if op == 'answer' and token and token == room.get('guest'):
                 room['guest'] = None  # Keep the seat reserved until retrieval.
                 room['answer'] = sdp
+                if source and room.get('source'):
+                    room['egress'] = 'same' if source == room['source'] else 'different'
                 return 200, {}
             if token != room['host']:
                 return 403, {}
@@ -61,5 +63,5 @@ class Rooms:
                 if 'answer' not in room:
                     return 200, {}
                 del self.active[code]
-                return 200, dict(sdp=room['answer'])
+                return 200, {k: room[v] for k, v in [('sdp', 'answer'), ('egress', 'egress')] if v in room}
             return 400, {}

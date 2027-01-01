@@ -5,9 +5,9 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
-def audit_network(url, full=False, trials=None, password=None):
+def audit_network(url, full=False, trials=None, password=None, chrome_guest=False):
     with sync_playwright() as p:
-        browsers = [p.chromium.launch(), p.firefox.launch()]
+        browsers = [p.chromium.launch(), (p.chromium if chrome_guest else p.firefox).launch()]
         base = dict(game='rally', inputs=3600 if full else 180, inputDelay=1, draw=True, deadlineMs=180000 if full else 30000)
         errors = []
         summary = []
@@ -56,6 +56,15 @@ def audit_network(url, full=False, trials=None, password=None):
             a, b = pages = [new(browser) for browser in browsers]
             for player, page in enumerate(pages):
                 options = dict(base, player=player, paced=True)
+                if not player and trial.get('short_host'):
+                    page.evaluate('''url => {
+                        const configure = peer.configureIce;
+                        peer.configureIce = options => {
+                            for (const server of options.iceServers)
+                                if (server.urls.startsWith('turn:')) server.urls = url;
+                            configure(options);
+                        };
+                    }''', trial['short_host'])
                 if trial.get('discover'):
                     page.check('#discover')
                 if trial.get('rtt'):
@@ -65,7 +74,7 @@ def audit_network(url, full=False, trials=None, password=None):
                     if trial.get('stun'):
                         page.fill('#stun', trial['stun'])
                     if trial.get('turn'):
-                        page.fill('#turn', trial['turn'])
+                        page.fill('#turn', (trial.get('host_turn') or trial['turn']) if player == 0 else trial['turn'])
                         page.fill('#username', trial['user'])
                         page.fill('#credential', trial['password'])
                         page.check('#relay')
@@ -116,9 +125,9 @@ def audit_network(url, full=False, trials=None, password=None):
                 if (trial.get('stun') or trial.get('discover')) and 'srflx' not in record['candidates']:
                     raise RuntimeError('No server-reflexive ICE candidate. STUN discovery unconfirmed.')
                 record.update(localType=data.get('localType'), remoteType=data.get('remoteType'))
-                if trial.get('turn') and (data.get('localType'), data.get('remoteType')) != ('relay', 'relay'):
+                if (trial.get('turn') or trial.get('require_relay')) and (data.get('localType'), data.get('remoteType')) != ('relay', 'relay'):
                     raise RuntimeError('Relay not confirmed: ' + str(record))
-                record.update(browser='chromium' if page is a else 'firefox',
+                record.update(browser='chromium' if page is a else ('chromium-guest' if chrome_guest else 'firefox'),
                               scenario=trial['name'], matchedChecksums=expected)
                 summary.append(record)
                 print(json.dumps(record), flush=True)

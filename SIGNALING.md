@@ -55,3 +55,17 @@ For a live relay trial, confirm a selected relay candidate pair in browser WebRT
 ## Verification
 
 Run `python -m unittest discover -s engine/demo`, then `python engine/demo/run.py --test-net` or `--test-net-full`. The browser suite creates rooms for the reference comparisons and separately tests invite links, room codes, manual signaling and ICE configuration. It requires no outside ICE service and cannot certify a live relay.
+
+## Optional session TURN in a password-protected lobby
+
+For a private test with trusted players, supply RALLY_TURN, RALLY_TURN_USER
+and RALLY_TURN_PASSWORD through the host environment. Use temporary restricted
+credentials. Every admitted player can read them. Never use a provider API key.
+Set RALLY_SESSION_RELAY to all for normal ICE selection with a relay available,
+or relay to require TURN. Run the usual --share command. A manually entered
+TURN server takes precedence. Leave the variable unset to disable distribution.
+
+For --test-share, use relay to check the selected pair and RALLY_ICE_GUEST=chromium
+to test two Chromium instances. RALLY_HOST_TURN optionally points the host test
+at a shorter route to the same server. Firefox did not gather a relay candidate
+with the experimental TCP tunnel. Hosting a TURN service is a separate step.
