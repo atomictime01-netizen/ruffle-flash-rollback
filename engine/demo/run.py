@@ -21,7 +21,7 @@ if network:
     lab = root.parent/'experiments/webrtc-browser-netplay'
     ggrs = root.parent/'target/task017/ggrs-web'
     files['/'] = demo/'net.html'
-    for name in ['lobby', 'rally-game']:
+    for name in ['lobby', 'rally-game', 'rooms']:
         files['/'+name+'.mjs'] = demo/(name+'.mjs')
     for name in ('page peer-worker keyboard versus metrics netplay delay-line trace-endpoint '
                  'guarded-pacing proactive-pacing stopwatch').split():
@@ -40,7 +40,35 @@ if network:
             digest.update(name.encode() + hashlib.sha256(data).digest())
     assets['/host.json'] = json.dumps({'scripts': digest.hexdigest()}).encode()
 
+if network:
+    from rooms import Rooms
+    rooms = Rooms()
+
+
 class Handler(BaseHTTPRequestHandler):
+    timeout = 10
+
+    def do_POST(self):
+        if not network or self.path != '/room' or self.headers.get('Host') != address:
+            return self.send_error(404)
+        if self.headers.get('Origin') != origin or self.headers.get_content_type() != 'application/json':
+            return self.send_error(403)
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= 98304 or self.headers.get('Transfer-Encoding'):
+                return self.send_error(413)
+            data = json.loads(self.rfile.read(length))
+        except (ValueError, RecursionError):
+            return self.send_error(400)
+        status, payload = rooms.request(data)
+        body = json.dumps(payload).encode()
+        self.send_response(status)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         key = self.path.split('?')[0]
         if key not in assets or self.headers.get('Host')!=address:
@@ -117,9 +145,28 @@ def audit(url,scene):
     (root/'target'/('rally-scenes.json' if scene else 'rally-frames.json')).write_text(json.dumps(reference))
     return [r['trace'] for r in reference]
 
-with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
+class LobbyServer(ThreadingHTTPServer):
+    def service_actions(self):
+        if network:
+            rooms.expire()
+
+
+# An optional trusted HTTPS proxy can serve the one shared lobby.
+import os
+from urllib.parse import urlsplit
+external = os.getenv('RALLY_ORIGIN') if '--net' in sys.argv else None
+if external:
+    parsed = urlsplit(external)
+    if (not parsed.hostname or parsed.username is not None or
+            external != 'https://' + parsed.netloc):
+        sys.exit('RALLY_ORIGIN must be an HTTPS origin without a path')
+port = int(os.getenv('RALLY_PORT', '8787')) if external else 0
+with LobbyServer(('127.0.0.1', port), Handler) as server:
     address='127.0.0.1:'+str(server.server_port)
-    url='http://'+address+'/'
+    if external:
+        address = parsed.netloc
+    origin = external or 'http://' + address
+    url = origin + '/'
     if full or '--test-net' in sys.argv:
         from net_test import audit_network
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -134,5 +181,6 @@ with ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
         finally: server.shutdown()
     else:
         print(url,flush=True)
-        webbrowser.open(url)
+        if not external:
+            webbrowser.open(url)
         server.serve_forever()

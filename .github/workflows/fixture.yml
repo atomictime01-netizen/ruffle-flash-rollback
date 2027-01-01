@@ -58,6 +58,7 @@ jobs:
       - run: echo "$env:CARGO_HOME/bin" >> $env:GITHUB_PATH
       - run: cargo install wasm-bindgen-cli --version 0.2.127 --locked
       - run: python check.py --build-only
+      - run: python -m unittest discover -s engine/demo
       - run: python engine/demo/run.py --test-net
       - if: github.event_name == 'workflow_dispatch'
         run: python engine/demo/run.py --test-net-full

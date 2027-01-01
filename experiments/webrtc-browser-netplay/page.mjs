@@ -8,7 +8,8 @@ import { audioGaps, connectionReport, spread } from './metrics.mjs';
 const PING = 2, PONG = 3; // answered here, so they measure the connection and not the game
 
 let pc = null;
-const ensurePc = () => (pc ??= new RTCPeerConnection({ iceServers: [] })); // no STUN or TURN: local candidates only
+let ice = { iceServers: [] };
+const ensurePc = () => (pc ??= new RTCPeerConnection(ice));
 const worker = new Worker('./peer-worker.mjs', { type: 'module' });
 const canvas = document.getElementById('stage');
 const status = document.getElementById('status');
@@ -60,7 +61,13 @@ function attach(c) {
 async function describe(description) {
     const conn = ensurePc();
     await conn.setLocalDescription(description);
-    while (conn.iceGatheringState !== 'complete') await new Promise((resolve) => conn.addEventListener('icegatheringstatechange', resolve, { once: true }));
+    const deadline = performance.now() + 30000;
+    while (conn.iceGatheringState !== 'complete') {
+        if (performance.now() > deadline) throw Error('ICE gathering timed out');
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (ice.iceTransportPolicy === 'relay' && !conn.localDescription.sdp.includes(' typ relay'))
+        throw Error('No relay candidate. Check TURN availability and credentials');
     return conn.localDescription.toJSON();
 }
 
@@ -167,6 +174,10 @@ for (const type of ['error', 'unhandledrejection']) addEventListener(type, (even
 worker.onerror = (event) => finish({ status: 'error', error: `Worker: ${event.message}` });
 
 window.peer = {
+    configureIce(options) {
+        if (pc) throw Error('Connection already started');
+        ice = options;
+    },
     async offer() {
         const conn = ensurePc();
         attach(conn.createDataChannel('netplay', { ordered: true }));

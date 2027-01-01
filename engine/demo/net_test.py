@@ -47,16 +47,26 @@ def audit_network(url, full=False):
         solo.close()
         for stress in (False, True):
             a, b = pages = [new(browser) for browser in browsers]
-            a.evaluate('s => peer.accept(s)', b.evaluate('s => peer.answer(s)', a.evaluate('peer.offer()')))
-            for page in pages:
-                page.wait_for_function('peer.isOpen()')
             for player, page in enumerate(pages):
                 options = dict(base, player=player, paced=True)
                 if stress:
                     options.update(delay=dict(delayMs=48, jitterMs=24, seed=3+player),
                                    test=dict(stall=[dict(frame=i+player*30, ms=140)
                                                     for i in ([470, 1600, 2700] if full else [70])]))
-                page.evaluate('c => peer.start(c)', options)
+                # Use the real lobby, substituting scripted inputs at session start.
+                page.evaluate('''options => {
+                    const start = peer.start;
+                    peer.start = c => {
+                        if (c.player !== options.player) throw Error('Wrong seat');
+                        return start(options);
+                    };
+                }''', options)
+            a.click('#create')
+            a.wait_for_selector('#sharing')
+            b.fill('#room', a.input_value('#room'))
+            b.click('#enter')
+            for page in pages:
+                page.wait_for_function('peer.isOpen() || !!peer.result()')
             for page in pages:
                 data = result(page, 'complete')
                 if data['differencesToPeer'] or data['baseMemorySha256'] != reference['baseMemorySha256']:
@@ -85,6 +95,8 @@ def audit_network(url, full=False):
                 page.close()
         # Exercise manual signaling and both real keyboards through the public UI.
         a, b = [new(browser) for browser in browsers]
+        for page in (a, b):
+            page.click('#manual summary')
         a.click('#host')
         a.wait_for_selector('#accept')
         b.fill('textarea', a.input_value('textarea'))
@@ -109,6 +121,53 @@ def audit_network(url, full=False):
         a.wait_for_function('!peer.isOpen()')
         a.close()
         print('Manual signaling, keyboard, remote paddle visibility and disconnect passed')
+        for invite in (True, False):
+            host, guest = [new(browser) for browser in browsers]
+            host.click('#create')
+            host.wait_for_selector('#sharing')
+            code = host.input_value('#room')
+            if invite:
+                guest.goto(host.input_value('#invite'))
+                guest.wait_for_function('document.querySelector("#room").value.length === 13')
+                if guest.input_value('#room') != code or '#' in guest.url:
+                    raise RuntimeError('Invite was not consumed')
+            else:
+                guest.fill('#room', code.lower())
+            guest.click('#enter')
+            for page in (host, guest):
+                page.wait_for_function('peer.progress().frames > 3', timeout=20000)
+            host.keyboard.down('s')
+            guest.keyboard.down('ArrowUp')
+            for page in (host, guest):
+                page.wait_for_function('''() => {
+                    const ctx = document.querySelector('canvas').getContext('2d');
+                    return ctx.getImageData(16, 155, 1, 1).data[1] > 200 &&
+                           ctx.getImageData(303, 25, 1, 1).data[0] > 200;
+                }''', timeout=10000)
+            guest.close()
+            result(host, 'disconnected')
+            host.close()
+            print('Automatic pairing passed:', 'invite' if invite else 'code', flush=True)
+        page = new(browsers[0])
+        page.click('#settings summary')
+        page.check('#relay')
+        page.click('#create')
+        page.wait_for_function("document.querySelector('#status').textContent.includes('requires TURN')")
+        page.fill('#stun', 'stun:127.0.0.1:3478')
+        page.fill('#turn', 'turn:127.0.0.1:3478?transport=udp')
+        page.fill('#username', 'fixture')
+        page.fill('#credential', 'temporary')
+        configured = page.evaluate('''async () => {
+            const { iceOptions } = await import('./rooms.mjs');
+            const test = new RTCPeerConnection(iceOptions());
+            const cfg = test.getConfiguration();
+            test.close();
+            return cfg.iceTransportPolicy === 'relay' && cfg.iceServers.length === 2;
+        }''')
+        if not configured:
+            raise RuntimeError('ICE settings missing')
+        page.close()
+        print('STUN/TURN configuration and relay-only validation passed')
         if errors:
             raise RuntimeError(errors)
         for browser in browsers:

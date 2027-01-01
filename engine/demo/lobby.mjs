@@ -1,4 +1,5 @@
 import './page.mjs';
+import { iceOptions, setupRooms } from './rooms.mjs';
 
 const el = selector => document.querySelector(selector);
 const code = el('textarea');
@@ -22,6 +23,17 @@ function action(id, fn) {
     };
 }
 
+function begin(mode) {
+    peer.configureIce(iceOptions());
+    el('#credential').value = '';
+    el('#settings').hidden = true;
+    el('#manual').hidden = mode !== 'manual';
+    el('#automatic').hidden = mode !== 'automatic';
+    el('#create').hidden = el('#enter').hidden = true;
+}
+
+setupRooms(action, begin, play);
+
 function describe(description) {
     code.value = JSON.stringify(description);
     el('#host').hidden = el('#join').hidden = true;
@@ -30,6 +42,7 @@ function describe(description) {
 }
 
 action('host', async () => {
+    begin('manual');
     el('#join').hidden = true;
     describe(await peer.offer());
     help.textContent = 'Send this offer to the guest. Replace it with their answer and choose Connect.';
@@ -37,6 +50,7 @@ action('host', async () => {
 });
 action('join', async () => {
     const offer = parse('offer');
+    begin('manual');
     el('#host').hidden = true;
     describe(await peer.answer(offer));
     help.textContent = 'Send this answer back to the host. Stay on this page.';
@@ -52,6 +66,7 @@ action('accept', async () => {
 });
 
 async function play(player) {
+    el('#status').textContent = 'Connecting peers...';
     const start = performance.now();
     while (!peer.isOpen()) {
         if (performance.now() - start > 120000) throw Error('Connection timed out');

@@ -21,11 +21,19 @@ Ruffle Flash Rollback adds deterministic frame stepping, fast incremental WebAss
 
 After the [toolchain setup](#quick-start) including wasm-bindgen, run `python check.py --build-only` and `python engine/build_engine.py` on both computers using the same revision. Then run `python engine/demo/run.py --net` on each. Each page stays on its own loopback server.
 
-1. On a trusted LAN, choose **Host** and send the offer privately to your opponent.
+#### Automatic pairing
+
+Open the same lobby in two browsers. Choose **Create room**, then share the invite privately. The guest opens it and chooses **Join room**. Alternatively enter the 13-character room code in that same lobby. Rooms allow one guest and expire after two minutes. Reload to create a new match.
+
+The default server is local. A 127.0.0.1 invite works only on that computer. Two independent local launches have separate rooms. See [shared lobby and relay setup](SIGNALING.md) for trusted remote testing.
+
+#### Manual fallback
+
+1. On a trusted LAN, expand **Manual connection** on each computer and choose **Host** and send the offer privately to your opponent.
 2. They paste it into their page, choose **Join**, and send the answer back.
 3. Replace the offer with the answer and choose **Connect**. Keep both pages active. Use W/S or the up/down arrows to control your paddle. The host plays left.
 
-Connection codes include network details. Exchange them only with a trusted peer. There is no relay, public matchmaking or automatic NAT traversal. If direct connectivity fails, reload both pages before retrying. One match runs for 3,600 input frames at 30 Hz with one frame of input delay. The demo uses software rendering and is silent.
+Connection codes include network details. Exchange them only with a trusted peer. No public signaling or relay service is bundled. Optional STUN/TURN settings apply to both modes. If direct connectivity fails, reload both pages before retrying. One match runs for 3,600 input frames at 30 Hz with one frame of input delay. The demo uses software rendering and is silent.
 
 Run `python engine/demo/run.py --test-net` to compare Chromium and Firefox against a clean Flash simulation, inject jitter and stalls, and exercise the lobby, keyboard and disconnect paths.
 
@@ -53,7 +61,7 @@ For two full matches run `python engine/demo/run.py --test-net-full`. Allow at l
 
 ### Next Up (Gameplan)
 - [ ] **Generic game-profile SDK** — Separate game-specific input bindings, boot/menu hooks, and display profiles from the core VM so any compatible AS3 Flash game can plug in cleanly.
-- [ ] **Internet rollback & transport hardening** — Add generic signaling/STUN/TURN interfaces, controlled 30–150 ms latency trials, and real cross-network testing.
+- [ ] **Internet rollback & transport hardening** — Validate relay operation, controlled 30–150 ms latency trials and real cross-network play.
 - [ ] **Player & developer ergonomics** — Configurable keyboard/controller bindings, rematch flow, connection quality indicators, and direct-connect local-file reference client.
 - [ ] **Continued VM & GC performance** — Further reduce sustained mid-match simulation and GC overhead for heavy AS3 titles on lower-end hardware.
 

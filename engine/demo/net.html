@@ -6,7 +6,7 @@
 <style>
 body{background:#0a1022;color:#edf3ff;font:16px/1.5 system-ui;margin:4vh auto;padding:0 16px;max-width:900px}
 h1{margin:0;color:#55ead1}canvas{width:100%;background:#10172e;image-rendering:pixelated}
-button,textarea{border:0;border-radius:6px;padding:10px;font:inherit}
+input{max-width:90%;padding:9px;margin:4px;border-radius:5px}details{margin:14px 0}summary{cursor:pointer}button,textarea{border:0;border-radius:6px;padding:10px;font:inherit}
 button{background:#55ead1;color:#10172e;font-weight:bold;cursor:pointer}
 textarea{display:block;width:100%;box-sizing:border-box;background:#202e50;color:white;margin:12px 0}
 #status{color:#ffca60}output{float:right}a{color:#55ead1}
@@ -14,13 +14,30 @@ textarea{display:block;width:100%;box-sizing:border-box;background:#202e50;color
 <h1>Rally Lights</h1>
 <p>Two minutes · W / S or ↑ / ↓ · Send the puck through the gold gate for double points.</p>
 <section>
-<p>Trusted LAN only. Both players run this page locally. Exchange codes privately. They contain connection details.</p>
+<p>Play with a trusted peer. Both players need the same lobby for automatic pairing.</p>
+<details id="settings"><summary>Connection settings</summary>
+<p>Optional. Use your own servers and temporary credentials on each device.</p>
+<label>STUN <input id="stun" placeholder="stun:host:3478"></label>
+<label>TURN <input id="turn" placeholder="turns:host:5349"></label><br>
+<label>Username <input id="username" autocomplete="off"></label>
+<label>Password <input id="credential" type="password" autocomplete="off"></label>
+<label><input id="relay" type="checkbox">Relay only</label></details>
+<div id="automatic">
+<button id="create">Create room</button>
+<input id="room" aria-label="Room code" placeholder="Room code" maxlength="13" autocomplete="off">
+<button id="enter">Join room</button>
+<div id="sharing" hidden>
+<input id="invite" aria-label="Invite link" readonly size="48"><button id="copyInvite">Copy invite</button>
+<p>127.0.0.1 links work on this computer only.</p></div></div>
+<details id="manual"><summary>Manual connection between separate lobbies</summary>
+<p>Exchange descriptions privately. They contain network details.</p>
 <p id="help">Host a match, or paste the host’s offer below and choose Join.</p>
 <button id="host">Host</button>
 <textarea aria-label="Connection code" placeholder="Paste connection code here" spellcheck="false" maxlength="65536"></textarea>
 <button id="join">Join</button>
 <button id="copy" hidden>Copy code</button>
 <button id="accept" hidden>Connect</button>
+</details>
 </section>
 <p><output></output><span id="status">Waiting for players</span></p>
 <canvas id="stage" width="320" height="180"></canvas>
