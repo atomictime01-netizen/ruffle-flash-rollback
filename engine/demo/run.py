@@ -3,8 +3,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import sys, threading, json, webbrowser
 
-if sys.argv[1:] not in ([], ['--test'], ['--net'], ['--test-net'], ['--test-net-full']):
-    sys.exit('Usage: python engine/demo/run.py [--test | --net | --test-net | --test-net-full]')
+if sys.argv[1:] not in ([], ['--share'], ['--test-share'], ['--test-ice'], ['--latency'], ['--test'], ['--net'], ['--test-net'], ['--test-net-full']):
+    sys.exit('Usage: python engine/demo/run.py [--test | --net | --share | --test-share | --test-ice | --latency | --test-net | --test-net-full]')
 
 demo = Path(__file__).resolve().parent
 root = demo.parent
@@ -16,7 +16,13 @@ files = {'/worker.mjs':demo/'worker.mjs','/':demo/'index.html','/rally.mjs':demo
 for name in ['ff-sim-adapter.mjs','wasm-swap-adapter.mjs','slab-pool.mjs']:
     files['/'+name]=contract/name
 full = '--test-net-full' in sys.argv
-network = full or '--net' in sys.argv or '--test-net' in sys.argv
+latency = '--latency' in sys.argv or '--test-ice' in sys.argv
+shared = '--share' in sys.argv or '--test-share' in sys.argv
+gate = None
+if shared:
+    from shared_lobby import Gate, tunnel
+    gate = Gate()
+network = shared or latency or full or '--net' in sys.argv or '--test-net' in sys.argv
 if network:
     lab = root.parent/'experiments/webrtc-browser-netplay'
     ggrs = root.parent/'target/task017/ggrs-web'
@@ -48,7 +54,22 @@ if network:
 class Handler(BaseHTTPRequestHandler):
     timeout = 10
 
+    def end_headers(self):
+        if gate:
+            self.send_header('Cache-Control', 'private, no-store')
+            self.send_header('Referrer-Policy', 'no-referrer')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.send_header('X-Content-Type-Options', 'nosniff')
+        super().end_headers()
+
     def do_POST(self):
+        if gate:
+            if self.headers.get('Host') != address or self.headers.get('Origin') != origin:
+                return self.send_error(403)
+            if self.path == '/unlock':
+                return gate.unlock(self)
+            if not gate.authorized(self):
+                return self.send_error(403)
         if not network or self.path != '/room' or self.headers.get('Host') != address:
             return self.send_error(404)
         if self.headers.get('Origin') != origin or self.headers.get_content_type() != 'application/json':
@@ -64,7 +85,8 @@ class Handler(BaseHTTPRequestHandler):
         body = json.dumps(payload).encode()
         self.send_response(status)
         self.send_header('Content-Type', 'application/json')
-        self.send_header('Cache-Control', 'no-store')
+        if not gate:
+            self.send_header('Cache-Control', 'no-store')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -73,6 +95,10 @@ class Handler(BaseHTTPRequestHandler):
         key = self.path.split('?')[0]
         if key not in assets or self.headers.get('Host')!=address:
             return self.send_error(404)
+        if gate and not gate.authorized(self):
+            if key == '/':
+                return gate.login(self)
+            return self.send_error(403)
         self.send_response(200)
         self.send_header('Content-Type',{'/':'text/html; charset=utf-8','/host.json':'application/json','/ggrs/ggrs_wasm_bg.wasm':'application/wasm','/soft.wasm':'application/wasm','/marked.wasm':'application/wasm',
             '/Rally.swf':'application/octet-stream'}.get(key,'text/javascript'))
@@ -167,11 +193,31 @@ with LobbyServer(('127.0.0.1', port), Handler) as server:
         address = parsed.netloc
     origin = external or 'http://' + address
     url = origin + '/'
-    if full or '--test-net' in sys.argv:
+    if shared:
+        with tunnel(address) as origin:
+            address = urlsplit(origin).netloc
+            url = origin + '/'
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                if '--test-share' in sys.argv:
+                    from connectivity import verify_shared
+                    verify_shared(url, gate.password)
+                else:
+                    print('Private lobby', url, flush=True)
+                    print('Share separately with trusted players:', gate.password, flush=True)
+                    print('Expires in 30 minutes. Ctrl+C to close.', flush=True)
+                    threading.Event().wait(1800)
+            finally:
+                server.shutdown()
+    elif latency or full or '--test-net' in sys.argv:
         from net_test import audit_network
         threading.Thread(target=server.serve_forever,daemon=True).start()
         try:
-            audit_network(url, full)
+            if latency:
+                from connectivity import measure
+                measure(url, ice='--test-ice' in sys.argv)
+            else:
+                audit_network(url, full)
         finally:
             server.shutdown()
     elif '--test' in sys.argv:

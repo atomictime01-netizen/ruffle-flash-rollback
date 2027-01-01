@@ -15,6 +15,7 @@ textarea{display:block;width:100%;box-sizing:border-box;background:#202e50;color
 <p>Two minutes · W / S or ↑ / ↓ · Send the puck through the gold gate for double points.</p>
 <section>
 <p>Play with a trusted peer. Both players need the same lobby for automatic pairing.</p>
+<label id="discovery" hidden><input id="discover" type="checkbox">Use Cloudflare STUN to discover my network address for cross-network play</label>
 <details id="settings"><summary>Connection settings</summary>
 <p>Optional. Use your own servers and temporary credentials on each device.</p>
 <label>STUN <input id="stun" placeholder="stun:host:3478"></label>
@@ -28,7 +29,7 @@ textarea{display:block;width:100%;box-sizing:border-box;background:#202e50;color
 <button id="enter">Join room</button>
 <div id="sharing" hidden>
 <input id="invite" aria-label="Invite link" readonly size="48"><button id="copyInvite">Copy invite</button>
-<p>127.0.0.1 links work on this computer only.</p></div></div>
+<p id="local-note">127.0.0.1 links work on this computer only.</p></div></div>
 <details id="manual"><summary>Manual connection between separate lobbies</summary>
 <p>Exchange descriptions privately. They contain network details.</p>
 <p id="help">Host a match, or paste the host’s offer below and choose Join.</p>
@@ -41,6 +42,7 @@ textarea{display:block;width:100%;box-sizing:border-box;background:#202e50;color
 </section>
 <p><output></output><span id="status">Waiting for players</span></p>
 <canvas id="stage" width="320" height="180"></canvas>
+<p id="summary"></p>
 <p><a href="/">Leave / new match</a></p>
 <script type="module" src="./lobby.mjs"></script>
 </html>

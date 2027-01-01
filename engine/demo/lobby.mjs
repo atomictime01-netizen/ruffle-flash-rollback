@@ -32,6 +32,14 @@ function begin(mode) {
     el('#create').hidden = el('#enter').hidden = true;
 }
 
+if (location.protocol === 'https:') {
+    el('#local-note').hidden = true;
+    el('#discovery').hidden = false;
+    el('#discover').onchange = event => {
+        el('#stun').value = event.target.checked ? 'stun:stun.cloudflare.com:3478' : '';
+    };
+    el('#stun').oninput = () => { el('#discover').checked = false; };
+}
 setupRooms(action, begin, play);
 
 function describe(description) {
@@ -87,6 +95,16 @@ async function play(player) {
         last = now;
         if (peer.result()) {
             clearInterval(timer);
+            const r = peer.result();
+            if (r.status === 'complete') {
+                const type = side => r.route?.[side]?.split(' ')[0] ?? 'unknown';
+                el('#summary').textContent = [
+                    type('local') + ' to ' + type('remote'),
+                    (r.transport.roundTripMs.p50 ?? '?') + ' ms median RTT',
+                    r.shown.frames + ' pictures', r.rollbacks.count + ' rollbacks',
+                    r.timing.driftMs + ' ms drift', r.final.checksums.length + ' checksums',
+                ].join(' | ');
+            }
             peer.releaseMatch();
         }
     }, 1000);

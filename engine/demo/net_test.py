@@ -5,7 +5,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 
-def audit_network(url, full=False):
+def audit_network(url, full=False, trials=None, password=None):
     with sync_playwright() as p:
         browsers = [p.chromium.launch(), p.firefox.launch()]
         base = dict(game='rally', inputs=3600 if full else 180, inputDelay=1, draw=True, deadlineMs=180000 if full else 30000)
@@ -15,7 +15,11 @@ def audit_network(url, full=False):
         def new(browser):
             page = browser.new_page()
             page.on('pageerror', lambda e: errors.append(str(e)))
-            page.goto(url)
+            page.goto(url, timeout=60000)
+            if password:
+                page.fill('#access', password)
+                page.click('#unlock')
+                page.wait_for_function('!!window.peer', timeout=60000)
             page.wait_for_function('!!window.peer')
             return page
 
@@ -25,6 +29,8 @@ def audit_network(url, full=False):
             data = json.loads(page.evaluate('''() => {
                 const r = peer.result();
                 return JSON.stringify({
+                    localType: r.route?.local?.split(' ')[0],
+                    remoteType: r.route?.remote?.split(' ')[0],
                     status: r.status, error: r.error, mismatches: r.mismatches, pageErrors: r.pageErrors,
                     differencesToPeer: r.differencesToPeer, baseMemorySha256: r.baseMemorySha256,
                     final: r.final, finalPicture: r.finalPicture, playedMs: r.playedMs,
@@ -45,10 +51,24 @@ def audit_network(url, full=False):
             raise RuntimeError('Truncated reference')
         print('Reference ready', expected, flush=True)
         solo.close()
-        for stress in (False, True):
+        for trial in trials or [{'name': 'clean'}, {'name': 'stress'}]:
+            stress = trial['name'] == 'stress'
             a, b = pages = [new(browser) for browser in browsers]
             for player, page in enumerate(pages):
                 options = dict(base, player=player, paced=True)
+                if trial.get('discover'):
+                    page.check('#discover')
+                if trial.get('rtt'):
+                    options['delay'] = dict(delayMs=trial['rtt']/2)
+                if trial.get('turn') or trial.get('stun'):
+                    page.click('#settings summary')
+                    if trial.get('stun'):
+                        page.fill('#stun', trial['stun'])
+                    if trial.get('turn'):
+                        page.fill('#turn', trial['turn'])
+                        page.fill('#username', trial['user'])
+                        page.fill('#credential', trial['password'])
+                        page.check('#relay')
                 if stress:
                     options.update(delay=dict(delayMs=48, jitterMs=24, seed=3+player),
                                    test=dict(stall=[dict(frame=i+player*30, ms=140)
@@ -66,7 +86,12 @@ def audit_network(url, full=False):
             b.fill('#room', a.input_value('#room'))
             b.click('#enter')
             for page in pages:
-                page.wait_for_function('peer.isOpen() || !!peer.result()')
+                try:
+                    page.wait_for_function('peer.isOpen() || !!peer.result()', timeout=45000)
+                except Exception:
+                    for side in pages:
+                        print(side.evaluate("peer.candidateTypes()"), side.inner_text('#status')[:80])
+                    raise
             for page in pages:
                 data = result(page, 'complete')
                 if data['differencesToPeer'] or data['baseMemorySha256'] != reference['baseMemorySha256']:
@@ -87,12 +112,24 @@ def audit_network(url, full=False):
                     raise RuntimeError('Repeated or out-of-order presentation')
                 record = {key: data[key] for key in
                           ('playedMs', 'driftMs', 'frames', 'rollbacks', 'maxDepth', 'corrections')}
+                record['candidates'] = page.evaluate('peer.candidateTypes()')
+                if (trial.get('stun') or trial.get('discover')) and 'srflx' not in record['candidates']:
+                    raise RuntimeError('No server-reflexive ICE candidate. STUN discovery unconfirmed.')
+                record.update(localType=data.get('localType'), remoteType=data.get('remoteType'))
+                if trial.get('turn') and (data.get('localType'), data.get('remoteType')) != ('relay', 'relay'):
+                    raise RuntimeError('Relay not confirmed: ' + str(record))
                 record.update(browser='chromium' if page is a else 'firefox',
-                              scenario='stress' if stress else 'clean', matchedChecksums=expected)
+                              scenario=trial['name'], matchedChecksums=expected)
                 summary.append(record)
                 print(json.dumps(record), flush=True)
             for page in pages:
                 page.close()
+        if trials:
+            if errors:
+                raise RuntimeError(errors)
+            for browser in browsers:
+                browser.close()
+            return summary
         # Exercise manual signaling and both real keyboards through the public UI.
         a, b = [new(browser) for browser in browsers]
         for page in (a, b):

@@ -11,6 +11,23 @@ Use this reference server for trusted development sessions. It keeps a maximum o
 
 The invite includes a random room code in its fragment. Treat it as a bearer secret. Opening a link fills the code but does not reserve the seat. The first guest to join claims the seat. The host polls until it receives the answer. A room disappears after answer retrieval, host cancellation or two minutes. If pairing fails after the guest joins, create a new room. Signaling handles offers and answers only. Inputs use the WebRTC data channel.
 
+## Temporary two-computer HTTPS lab
+
+After building, install [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) on the host only. Run `python engine/demo/run.py --share` from a private terminal. This explicitly starts a temporary third-party tunnel and serves only the demo and its signaling endpoint behind a session password. The login page is public. Cloudflare handles HTTPS and can see requests. Use only with trusted players. Do not record the terminal or post passwords, invite URLs or session descriptions.
+
+1. Open the printed HTTPS URL and enter the generated password. Choose the optional Cloudflare STUN checkbox on each device to test across networks. This sends network discovery traffic to Cloudflare.
+2. Create a room and send the guest the invite and password separately. They open it in Chromium or Firefox, enter the password, check STUN and click Join room within two minutes. No local build is needed on the guest.
+3. Keep both pages active. Play with W/S or the up/down arrows. Record the status and summary on each screen at the end. A successful connection can use host candidates even if STUN also discovered public addresses.
+4. Stop with Ctrl+C. The launcher ends after 30 minutes. Do not forward ports. The tunnel carries HTTPS, not WebRTC data channel traffic. A successful lobby connection does not guarantee that a direct peer connection will work across both networks.
+
+## Connectivity audit
+
+Run these optional checks from the project root after building. The browser tests use 180 scripted inputs per match, one delay frame and 182 reference checksums. JSON summaries are under engine/target. Only trust results from a successful run.
+
+- `python engine/demo/run.py --latency` tests 0, 30, 60, 100 and 150 ms of added round-trip delay, split equally between incoming packet queues. Browser ping is outside the injected queues. Record the machine load separately.
+- `python engine/demo/run.py --test-share` explicitly starts and closes a temporary tunnel, tests the password gate and pairs two local browsers via HTTPS with Cloudflare STUN. Requires cloudflared and outbound access. The test checks for server-reflexive candidates on both sides.
+- `python engine/demo/run.py --test-ice` uses RALLY_STUN and/or RALLY_TURN from the environment. TURN requires RALLY_TURN_USER and RALLY_TURN_PASSWORD. Use temporary credentials and a relay you control. Do not commit secrets. TURN is tested separately in relay-only mode. Both selected endpoints must report relay candidates. No managed relay is included or provisioned.
+
 ## Shared trusted lab
 
 A loopback link on one computer cannot reach another. For two devices without a shared lobby, use the [manual fallback](README.md#manual-fallback) on independent local copies.

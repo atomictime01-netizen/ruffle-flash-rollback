@@ -27,6 +27,8 @@ Open the same lobby in two browsers. Choose **Create room**, then share the invi
 
 The default server is local. A 127.0.0.1 invite works only on that computer. Two independent local launches have separate rooms. See [shared lobby and relay setup](SIGNALING.md) for trusted remote testing.
 
+For a temporary two-device link or a latency sweep see [the HTTPS lab](SIGNALING.md#temporary-two-computer-https-lab).
+
 #### Manual fallback
 
 1. On a trusted LAN, expand **Manual connection** on each computer and choose **Host** and send the offer privately to your opponent.

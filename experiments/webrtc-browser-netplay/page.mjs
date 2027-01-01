@@ -107,7 +107,9 @@ async function showFrame(message) {
 async function route() {
     if (!pc) return null;
     const stats = [...(await pc.getStats()).values()];
-    const pair = stats.find((s) => s.type === 'candidate-pair' && s.nominated && s.state === 'succeeded');
+    const selected = stats.find(s => s.type === 'transport' && s.selectedCandidatePairId);
+    const pair = stats.find(s => selected ? s.id === selected.selectedCandidatePairId :
+        s.type === 'candidate-pair' && (s.nominated || s.selected) && s.state === 'succeeded');
     const end = (id) => { const c = stats.find((s) => s.id === id); return c && `${c.candidateType} ${c.protocol} ${c.address || 'hidden address'}`; };
     return pair ? { local: end(pair.localCandidateId), remote: end(pair.remoteCandidateId) } : null;
 }
@@ -174,6 +176,8 @@ for (const type of ['error', 'unhandledrejection']) addEventListener(type, (even
 worker.onerror = (event) => finish({ status: 'error', error: `Worker: ${event.message}` });
 
 window.peer = {
+    candidateTypes: () => [...new Set(Array.from(
+        (pc?.localDescription?.sdp ?? '').matchAll(/ typ (host|srflx|prflx|relay)\b/g), m => m[1]))],
     configureIce(options) {
         if (pc) throw Error('Connection already started');
         ice = options;
